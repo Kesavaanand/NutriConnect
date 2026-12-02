@@ -26,7 +26,7 @@ export default function RoleGuard({ role, children }) {
         if (!u) { clearToken(); return toLogin(); }
         if (u.role !== role) return router.replace(`/${u.role}`);
         if (role === 'provider' && u.status !== 'approved' && u.status !== 'terminated') {
-          const allowed = ['/provider/application', ...(u.status === 'suspended' ? ['/provider/hearing'] : [])];
+          const allowed = ['/provider/application', '/provider/account', '/provider/support', ...(u.status === 'suspended' ? ['/provider/hearing'] : [])];
           if (!allowed.some((p) => pathname.startsWith(p))) return router.replace('/provider/application');
         }
         setUser(u);

@@ -1,0 +1,17 @@
+import { handler, json, HttpError } from '@/lib/api';
+import { User } from '@/lib/models';
+import { takenSlots, timeSlots } from '@/lib/bookings';
+import { WORKING_HOURS_LABEL } from '@/lib/schedule';
+
+export const dynamic = 'force-dynamic';
+
+// Which time slots are already taken for this expert between ?from=YYYY-MM-DD and ?to=YYYY-MM-DD
+export const GET = handler(async (req, { params }) => {
+  const url = new URL(req.url);
+  const from = url.searchParams.get('from');
+  const to = url.searchParams.get('to') || from;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new HttpError(400, 'Give from and to dates as YYYY-MM-DD.');
+  const provider = await User.exists({ _id: params.id, role: 'provider', status: 'approved' });
+  if (!provider) throw new HttpError(404, 'This expert is not available.');
+  return json({ slots: timeSlots(), hours: WORKING_HOURS_LABEL, taken: await takenSlots(params.id, from, to) });
+});

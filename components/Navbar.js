@@ -2,7 +2,8 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { Menu, X, LogOut, Bell } from 'lucide-react';
+import { Menu, X, Bell } from 'lucide-react';
+import AccountMenu, { ACCOUNT_MENU } from './AccountMenu';
 import Logo from './Logo';
 import { api, initials, clearToken, getToken } from '@/lib/client';
 import { AUDIENCE } from '@/lib/audience';
@@ -64,11 +65,7 @@ export default function Navbar() {
                   <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{user.openReports}</span>
                 </Link>
               )}
-              <Link href={`/${user.role}`} className="btn-secondary">
-                <span className="grid h-6 w-6 place-items-center rounded-full bg-brand-100 text-[10px] font-bold text-brand-700">{initials(user.name)}</span>
-                {dashLabel[user.role]}
-              </Link>
-              <button onClick={logout} className="btn-ghost" title="Log out"><LogOut className="h-4 w-4" /></button>
+              <AccountMenu user={user} onLogout={logout} />
             </>
           ) : (
             <>
@@ -90,7 +87,10 @@ export default function Navbar() {
             <div className="my-2 h-px bg-slate-100" />
             {user === undefined ? null : user ? (
               <>
-                <Link href={`/${user.role}`} className="btn-primary">{dashLabel[user.role]}</Link>
+                <Link href={`/${user.role}`} className="btn-primary">Dashboard</Link>
+                {ACCOUNT_MENU[user.role].map((m) => (
+                  <Link key={m.href} href={m.href} className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm font-medium hover:bg-slate-50"><m.icon className="h-4 w-4 text-slate-500" />{m.label}</Link>
+                ))}
                 <button onClick={logout} className="btn-secondary">Log out</button>
               </>
             ) : (

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Star, Briefcase, GraduationCap, Languages, CalendarDays, Clock, Check, HeartHandshake } from 'lucide-react';
 import { api, useLoad, inr, fmtDate, fmtTime } from '@/lib/client';
+import { MORNING_SLOTS, EVENING_SLOTS, WORKING_HOURS_LABEL, BREAK_LABEL } from '@/lib/schedule';
 import { Avatar, Spinner, Alert, Modal, Stars } from '@/components/ui';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -35,12 +36,42 @@ export default function ProviderProfilePage() {
   const p = data?.provider;
   const dates = useMemo(() => nextDates(p?.availability?.days), [p]);
 
-  function openBooking(k) {
+  const [taken, setTaken] = useState({}); // { 'YYYY-MM-DD': ['08:00', ...] }
+  const [slotsLoading, setSlotsLoading] = useState(false);
+  const slots = data?.slots || [];
+  const isFull = (d) => (taken[d] || []).length >= slots.length && slots.length > 0;
+
+  // Load which times are already booked for the dates shown
+  async function loadTaken() {
+    if (!dates.length) return {};
+    setSlotsLoading(true);
+    try {
+      const d = await api(`/api/providers/${id}/slots?from=${iso(dates[0])}&to=${iso(dates[dates.length - 1])}`);
+      setTaken(d.taken);
+      return d.taken;
+    } catch {
+      return {};
+    } finally {
+      setSlotsLoading(false);
+    }
+  }
+
+  async function openBooking(k) {
     if (me === null) return router.push(`/login?next=/dieticians/${id}`);
     setErr('');
-    setForm({ date: dates[0] ? iso(dates[0]) : '', timeSlot: '', goal: '', healthNotes: '' });
     setPkg(k);
+    const t = await loadTaken();
+    const firstFree = dates.find((d) => (t[iso(d)] || []).length < slots.length);
+    setForm({ date: firstFree ? iso(firstFree) : '', timeSlot: '', goal: '', healthNotes: '' });
   }
+
+  // Keep the slot list fresh while the booking window is open (others may be booking too)
+  useEffect(() => {
+    if (!pkg) return;
+    const t = setInterval(loadTaken, 15000);
+    return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pkg]);
 
   async function book(e) {
     e.preventDefault();
@@ -53,6 +84,11 @@ export default function ProviderProfilePage() {
     } catch (e2) {
       setErr(e2.message);
       setBusy(false);
+      // Someone else got this slot first (or the day filled up): refresh and clear the choice
+      if (e2.status === 409) {
+        await loadTaken();
+        setForm((f) => ({ ...f, timeSlot: '' }));
+      }
     }
   }
 
@@ -93,7 +129,7 @@ export default function ProviderProfilePage() {
               {p.qualification && <Info icon={GraduationCap} label="Qualification" value={`${p.qualification}${p.university ? `, ${p.university}` : ''}`} />}
               {p.languages?.length > 0 && <Info icon={Languages} label="Languages" value={p.languages.join(', ')} />}
               <Info icon={CalendarDays} label="Available" value={p.availability?.days?.join(', ')} />
-              <Info icon={Clock} label="Hours" value={`${fmtTime(p.availability?.startTime)} – ${fmtTime(p.availability?.endTime)}`} />
+              <Info icon={Clock} label="Hours" value={WORKING_HOURS_LABEL} />
             </div>
             {p.specializations?.length > 0 && (
               <div className="mt-6 flex flex-wrap gap-2">{p.specializations.map((s) => <span key={s} className="chip">{s}</span>)}</div>
@@ -166,24 +202,49 @@ export default function ProviderProfilePage() {
           <div>
             <label className="label">Choose a date</label>
             <div className="flex gap-2 overflow-x-auto pb-2">
-              {dates.map((d) => (
-                <button type="button" key={iso(d)} onClick={() => setForm({ ...form, date: iso(d), timeSlot: '' })}
-                  className={`flex w-16 shrink-0 flex-col items-center rounded-xl border-2 py-2 text-sm transition ${form.date === iso(d) ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 hover:border-slate-300'}`}>
-                  <span className="text-[11px] font-medium uppercase text-slate-500">{DAY_NAMES[d.getDay()]}</span>
-                  <span className="text-lg font-bold">{d.getDate()}</span>
-                  <span className="text-[11px] text-slate-500">{d.toLocaleString('en', { month: 'short' })}</span>
-                </button>
-              ))}
+              {dates.map((d) => {
+                const full = isFull(iso(d));
+                return (
+                  <button type="button" key={iso(d)} onClick={() => { setErr(''); setForm({ ...form, date: iso(d), timeSlot: '' }); }}
+                    className={`flex w-16 shrink-0 flex-col items-center rounded-xl border-2 py-2 text-sm transition ${form.date === iso(d) ? 'border-brand-500 bg-brand-50 text-brand-700' : full ? 'border-slate-200 bg-slate-50 text-slate-400' : 'border-slate-200 hover:border-slate-300'}`}>
+                    <span className="text-[11px] font-medium uppercase text-slate-500">{DAY_NAMES[d.getDay()]}</span>
+                    <span className="text-lg font-bold">{d.getDate()}</span>
+                    <span className={`text-[11px] ${full ? 'font-semibold text-red-500' : 'text-slate-500'}`}>{full ? 'Full' : d.toLocaleString('en', { month: 'short' })}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
           <div>
             <label className="label">Choose a time</label>
-            <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-              {data.slots.map((s) => (
-                <button type="button" key={s} onClick={() => setForm({ ...form, timeSlot: s })}
-                  className={`rounded-xl border-2 py-2 text-sm font-medium transition ${form.timeSlot === s ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 hover:border-slate-300'}`}>{fmtTime(s)}</button>
-              ))}
-            </div>
+            {form.date && isFull(form.date) ? (
+              <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
+                <b>{p.name} is fully booked on this date.</b> Please select another date.
+              </div>
+            ) : !form.date ? (
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Please pick a date above.</p>
+            ) : (
+              <div className="space-y-3">
+                {[['Morning · 8 AM – 1 PM', MORNING_SLOTS], ['Evening · 3 PM – 9 PM', EVENING_SLOTS]].map(([label, group]) => (
+                  <div key={label}>
+                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                      {group.map((s) => {
+                        const busyNow = (taken[form.date] || []).includes(s);
+                        return (
+                          <button type="button" key={s} disabled={busyNow} onClick={() => { setErr(''); setForm({ ...form, timeSlot: s }); }}
+                            title={busyNow ? 'Already booked by another client' : ''}
+                            className={`rounded-xl border-2 py-2 text-sm font-medium transition ${busyNow ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300 line-through' : form.timeSlot === s ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 hover:border-slate-300'}`}>
+                            {fmtTime(s)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+                <p className="text-xs text-slate-500">{BREAK_LABEL} · <span className="line-through">Crossed-out</span> times are already booked.{slotsLoading ? ' Updating…' : ''}</p>
+              </div>
+            )}
           </div>
           <div>
             <label className="label">Your main goal</label>

@@ -1,6 +1,7 @@
 import { handler, json, readBody, requireUser, HttpError } from '@/lib/api';
 import { Booking, Package, ProviderProfile, User } from '@/lib/models';
-import { DAY_NAMES, timeSlots, autoCompleteSessions } from '@/lib/bookings';
+import { DAY_NAMES, timeSlots, autoCompleteSessions, takenSlots, slotKeyFor } from '@/lib/bookings';
+import { WORKING_HOURS_LABEL } from '@/lib/schedule';
 import { clientOffers, priceFor, validPrice, SESSION_PRICE, SESSION_MINUTES, TRIAL_MINUTES } from '@/lib/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -53,9 +54,18 @@ export const POST = handler(async (req) => {
   if (avail.days?.length && !avail.days.includes(DAY_NAMES[day.getDay()])) {
     throw new HttpError(400, `${provider.name} is not available on ${DAY_NAMES[day.getDay()]}. Available: ${avail.days.join(', ')}.`);
   }
-  if (!timeSlots(avail.startTime, avail.endTime).includes(timeSlot)) throw new HttpError(400, 'Please pick one of the listed time slots.');
-  const clash = await Booking.findOne({ provider: provider._id, date, timeSlot, status: { $in: ['requested', 'accepted'] } });
-  if (clash) throw new HttpError(409, 'That slot was just taken. Please choose another time.');
+  if (!timeSlots().includes(timeSlot)) {
+    throw new HttpError(400, `Please pick one of the listed time slots (working hours: ${WORKING_HOURS_LABEL}).`);
+  }
+
+  // Is the expert free? Whole day full → ask for another date; this time taken → ask for another time
+  const taken = (await takenSlots(provider._id, date, date))[date] || [];
+  if (taken.length >= timeSlots().length) {
+    throw Object.assign(new HttpError(409, `${provider.name} is fully booked on this date. Please select another date.`), { code: 'DAY_FULL' });
+  }
+  if (taken.includes(timeSlot)) {
+    throw Object.assign(new HttpError(409, `${provider.name} is busy with another appointment at this time. Please choose another time slot.`), { code: 'SLOT_TAKEN' });
+  }
 
   const spec = {
     trial: { title: 'Free 10-minute trial chat', base: 0, minutes: TRIAL_MINUTES, total: 1 },
@@ -65,7 +75,12 @@ export const POST = handler(async (req) => {
   const pricing = priceFor(spec.base, offers.firstDiscount);
   const free = pricing.final === 0;
 
-  const booking = await Booking.create({
+  // The unique slotKey makes this race-safe: if two clients press "Book" at the same moment,
+  // only the first save succeeds and the second one gets the "busy" message below.
+  let booking;
+  try {
+  booking = await Booking.create({
+    slotKey: slotKeyFor(provider._id, date, timeSlot),
     client: user._id,
     provider: provider._id,
     type,
@@ -82,5 +97,11 @@ export const POST = handler(async (req) => {
       ? { status: 'free', amount: 0, method: 'free', paidAt: new Date() }
       : { status: 'unpaid', amount: pricing.final },
   });
+  } catch (err) {
+    if (err?.code === 11000) {
+      throw new HttpError(409, `${provider.name} is busy with another appointment at this time — another client booked it just before you. Please choose another time slot.`);
+    }
+    throw err;
+  }
   return json({ booking }, 201);
 });

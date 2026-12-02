@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard, LineChart, Calculator, Search, Package, FileText, Users, ShieldAlert, CalendarCheck,
-  MessageSquareHeart, Gavel, Phone,
+  MessageSquareHeart, Gavel, Phone, UserCog, LifeBuoy, Inbox,
 } from 'lucide-react';
 import { api } from '@/lib/client';
 import { Alert } from './ui';
@@ -12,19 +12,30 @@ import { Alert } from './ui';
 const NAV = {
   client: [
     { href: '/client', label: 'Overview', icon: LayoutDashboard },
+    { href: '/client/bookings', label: 'Bookings', icon: CalendarCheck },
     { href: '/client/progress', label: 'Progress', icon: LineChart },
     { href: '/dieticians', label: 'Find an expert', icon: Search },
     { href: '/bmi', label: 'BMI calculator', icon: Calculator },
+    { href: '/client/account', label: 'Account', icon: UserCog },
+    { href: '/client/support', label: 'Support', icon: LifeBuoy },
   ],
   provider: [
     { href: '/provider', label: 'Appointments', icon: CalendarCheck },
     { href: '/provider/packages', label: 'Diet packages', icon: Package },
     { href: '/provider/application', label: 'Profile & documents', icon: FileText },
+    { href: '/provider/account', label: 'Account', icon: UserCog },
+    { href: '/provider/support', label: 'Support', icon: LifeBuoy },
   ],
-  providerLimited: [{ href: '/provider/application', label: 'Application status', icon: FileText }],
+  providerLimited: [
+    { href: '/provider/application', label: 'Application status', icon: FileText },
+    { href: '/provider/account', label: 'Account', icon: UserCog },
+    { href: '/provider/support', label: 'Support', icon: LifeBuoy },
+  ],
   providerSuspended: [
     { href: '/provider/application', label: 'Account status', icon: FileText },
     { href: '/provider/hearing', label: 'My hearing', icon: Gavel },
+    { href: '/provider/account', label: 'Account', icon: UserCog },
+    { href: '/provider/support', label: 'Support', icon: LifeBuoy },
   ],
   admin: [
     { href: '/admin', label: 'Overview', icon: LayoutDashboard },
@@ -33,6 +44,8 @@ const NAV = {
     { href: '/admin/feedback', label: 'Customer feedback', icon: MessageSquareHeart },
     { href: '/admin/hearings', label: 'Hearings', icon: Gavel },
     { href: '/admin/bookings', label: 'Bookings & payments', icon: CalendarCheck },
+    { href: '/admin/support', label: 'Support inbox', icon: Inbox },
+    { href: '/admin/account', label: 'Account', icon: UserCog },
   ],
 };
 

@@ -6,6 +6,7 @@ import { Clock, XCircle, PauseCircle, CheckCircle2, FileText, Send, Save } from 
 import { api, useLoad, fmtDate } from '@/lib/client';
 import { Spinner, Alert } from '@/components/ui';
 import DocumentUpload from '@/components/DocumentUpload';
+import { WORKING_HOURS_LABEL, BREAK_LABEL } from '@/lib/schedule';
 
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -52,6 +53,13 @@ export default function ApplicationPage() {
     });
     setDeclaration(!!p.declaration);
   }, [data]);
+
+  // Opened from the account menu's "Update document": jump to the upload section
+  useEffect(() => {
+    if (f && window.location.hash === '#document') {
+      setTimeout(() => document.getElementById('document')?.scrollIntoView({ behavior: 'smooth' }), 100);
+    }
+  }, [f]);
 
   if (loading || (!f && !error)) return <Spinner />;
   if (error) return <Alert>{error}</Alert>;
@@ -145,7 +153,7 @@ export default function ApplicationPage() {
           <div className="sm:col-span-2"><label className="label">Case study (optional)</label><textarea className="input" value={f.caseStudy || ''} onChange={set('caseStudy')} /></div>
         </Section>
 
-        <section className="card p-6">
+        <section id="document" className="card scroll-mt-24 p-6">
           <div className="mb-5 flex gap-3">
             <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-600 text-xs font-bold text-white">5</span>
             <div>
@@ -161,7 +169,7 @@ export default function ApplicationPage() {
           <div className="sm:col-span-2"><label className="label">Professional references</label><textarea className="input" value={f.references || ''} onChange={set('references')} placeholder="Name, designation, contact" /></div>
         </Section>
 
-        <Section n={7} title="Availability" desc="Clients can only book within these days and hours.">
+        <Section n={7} title="Availability" desc="Choose the days you work. Clients can only book you on these days.">
           <div className="sm:col-span-2">
             <label className="label">Working days</label>
             <div className="flex flex-wrap gap-2">
@@ -170,8 +178,10 @@ export default function ApplicationPage() {
               ))}
             </div>
           </div>
-          <div><label className="label">From</label><input type="time" step="3600" className="input" value={f.availability.startTime} onChange={(e) => setF({ ...f, availability: { ...f.availability, startTime: e.target.value } })} /></div>
-          <div><label className="label">To</label><input type="time" step="3600" className="input" value={f.availability.endTime} onChange={(e) => setF({ ...f, availability: { ...f.availability, endTime: e.target.value } })} /></div>
+          <div className="sm:col-span-2 rounded-xl bg-brand-50 p-4 text-sm text-brand-900">
+            <p className="font-semibold">Working hours (same for every expert): {WORKING_HOURS_LABEL}</p>
+            <p className="mt-1">11 one-hour appointment slots a day, with a {BREAK_LABEL}. Clients can only book free slots, so appointments never clash.</p>
+          </div>
         </Section>
 
         {status !== 'approved' && (

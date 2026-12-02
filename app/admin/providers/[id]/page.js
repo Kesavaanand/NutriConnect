@@ -6,6 +6,7 @@ import { CheckCircle2, XCircle, PauseCircle, ExternalLink, Check, X, FileText, D
 import { api, useLoad, inr, fmtDate, fmtTime, openProtectedFile } from '@/lib/client';
 import { Spinner, Alert, StatusBadge, Modal, Avatar, Stars } from '@/components/ui';
 import ReportCard from '@/components/ReportCard';
+import { WORKING_HOURS_LABEL } from '@/lib/schedule';
 
 function Field({ label, value, wide, mono }) {
   return (
@@ -139,7 +140,7 @@ export default function AdminProviderDetail() {
                   <ul className="mt-1 space-y-1">{prof.documentLinks.map((l) => <li key={l}><a href={l} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 break-all text-sm text-brand-700 hover:underline"><ExternalLink className="h-3.5 w-3.5 shrink-0" />{l}</a></li>)}</ul>
                 ) : <p className="mt-1 text-sm text-slate-400">None</p>}
               </div>
-              <Field label="Availability" value={`${(prof.availability?.days || []).join(', ')} · ${fmtTime(prof.availability?.startTime)}–${fmtTime(prof.availability?.endTime)}`} wide />
+              <Field label="Availability" value={`${(prof.availability?.days || []).join(', ')} · ${WORKING_HOURS_LABEL}`} wide />
             </div>
           </div>
 

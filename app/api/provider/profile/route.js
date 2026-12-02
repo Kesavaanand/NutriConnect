@@ -45,10 +45,11 @@ export const PUT = handler(async (req) => {
   if (body.languages !== undefined) profile.languages = list(body.languages);
   if (body.documentLinks !== undefined) profile.documentLinks = list(body.documentLinks).filter((l) => /^https?:\/\//.test(l));
   if (body.availability) {
+    // Experts choose their working DAYS; the hours are fixed for everyone (lib/schedule.js)
     profile.availability = {
       days: Array.isArray(body.availability.days) ? body.availability.days : profile.availability.days,
-      startTime: body.availability.startTime || profile.availability.startTime,
-      endTime: body.availability.endTime || profile.availability.endTime,
+      startTime: '08:00',
+      endTime: '21:00',
     };
   }
 

@@ -47,14 +47,15 @@ if (oldIds.length) {
 
 /* ---------- 2. Admin (kept if it exists) ---------- */
 const adminEmail = (process.env.ADMIN_EMAIL || 'admin@nutriconnect.com').toLowerCase();
-let admin = await col('users').findOne({ email: adminEmail });
+// Keep the existing admin (even if they changed their email in the Account page)
+let admin = await col('users').findOne({ role: 'admin' });
 if (!admin) {
   const r = await col('users').insertOne({
     firstName: 'Admin', lastName: '', name: 'Administrator', email: adminEmail,
     password: bcrypt.hashSync(process.env.ADMIN_PASSWORD || 'Admin@12345', 10),
     role: 'admin', status: 'active', emailVerified: true, statusHistory: [], createdAt: now, updatedAt: now,
   });
-  admin = { _id: r.insertedId };
+  admin = { _id: r.insertedId, email: adminEmail };
 }
 
 /* ---------- 3. Users ---------- */
@@ -117,12 +118,17 @@ await pkg(kabir, { title: 'Fat Loss 30', description: '30-day fat loss plan.', d
 
 /* ---------- 6. Bookings ---------- */
 async function booking(b) {
-  const { insertedId } = await col('bookings').insertOne({
+  // every booking needs a unique slotKey: the real slot while active, otherwise "released|<id>"
+  const _id = new ObjectId();
+  const holdsSlot = ['pending_payment', 'requested', 'accepted'].includes(b.status);
+  await col('bookings').insertOne({
+    _id,
     goal: '', healthNotes: '', providerNote: '', createdAt: now, updatedAt: now,
+    slotKey: holdsSlot ? `${b.provider}|${b.date}|${b.timeSlot}` : `released|${_id}`,
     ...b,
     session: { history: [], ...b.session },
   });
-  return insertedId;
+  return _id;
 }
 const paid = (amount, at) => ({ status: 'paid', amount, method: 'demo', paymentId: `demo_${Math.random().toString(36).slice(2)}`, paidAt: at, refundStatus: 'none' });
 
@@ -181,6 +187,18 @@ const a2 = await pastWith(rahul, arjun, { rating: 2, politeness: 2, comment: 'Un
 const k1 = await pastWith(anita, kabir, { rating: 1, politeness: 1, comment: 'Body shaming comments. Very insulting.' }, 30);
 const k2 = await pastWith(vikram, kabir, { rating: 2, politeness: 1, comment: 'Shouted at me in chat.' }, 25);
 
+// Neha is FULLY booked on one day (all 11 working-hour slots) → clients see "fully booked, select another date"
+const nehaFullDay = nextWeekday(4);
+for (const [i, t] of ['08:00', '09:00', '10:00', '11:00', '12:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'].entries()) {
+  await booking({
+    client: [rahul, vikram, anita][i % 3], provider: neha, type: 'session', status: 'requested', date: nehaFullDay, timeSlot: t,
+    packageSnapshot: { title: '1-hour live consultation', price: 200, sessions: 1 },
+    pricing: { base: 200, discountPercent: 0, discount: 0, final: 200 },
+    session: { minutes: 60, total: 1, used: 0 },
+    payment: paid(200, ago(3 * 60 * MIN)), goal: 'Gut health',
+  });
+}
+
 /* ---------- 7. Chat messages ---------- */
 const msg = (bk, sender, role, text, t) => ({ booking: bk, sender, senderRole: role, text, flagged: false, createdAt: t, updatedAt: t });
 await col('messages').insertMany([
@@ -233,7 +251,7 @@ await col('progresses').insertMany([84, 83.1, 82.4, 81.6, 80.9].map((w, i) => ({
 console.log(`
 ✅ Demo data ready (password for every demo account: Demo@123)
 
-  ADMIN    ${adminEmail}  /  ${process.env.ADMIN_PASSWORD ? '(your ADMIN_PASSWORD)' : 'Admin@12345'}
+  ADMIN    ${admin.email || adminEmail}  (password: whatever the admin set; first time = ADMIN_PASSWORD)
 
   CLIENTS
    client@demo.com  Rahul   – accepted PCOS package with Meera: start the live chat, then Meera writes the prescription
@@ -244,7 +262,7 @@ console.log(`
   EXPERTS
    meera@demo.com   Meera   – approved, top rated
    arjun@demo.com   Arjun   – approved, 5 reports → admin CAN suspend
-   neha@demo.com    Neha    – approved, 2 reports → suspend is locked
+   neha@demo.com    Neha    – approved, 2 reports → suspend is locked; fully booked on ${nehaFullDay}
    kabir@demo.com   Kabir   – suspended 5 days ago, hearing is OPEN now
    sana@demo.com    Sana    – pending, document uploaded → approve or reject
 `);

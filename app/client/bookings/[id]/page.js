@@ -6,6 +6,7 @@ import { CreditCard, ShieldCheck, Flag, ClipboardList, Smartphone } from 'lucide
 import { api, useLoad, inr } from '@/lib/client';
 import { Spinner, Alert, Modal, Stars, StatusBadge } from '@/components/ui';
 import FlowSteps from '@/components/FlowSteps';
+import { PAYMENT_HOLD_MINUTES } from '@/lib/schedule';
 import BookingSummary from '@/components/BookingSummary';
 import DietPlanView from '@/components/DietPlanView';
 import ChatBox from '@/components/ChatBox';
@@ -160,7 +161,7 @@ export default function ClientBookingPage() {
         <div className="card flex flex-col gap-4 border-amber-200 bg-amber-50/50 p-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="font-semibold">Complete your payment to unlock the live chat</p>
-            <p className="text-sm text-slate-600">Your expert will see your request once payment is done. Full refund if they can&apos;t take it.</p>
+            <p className="text-sm text-slate-600">Your time slot is held for <b>{PAYMENT_HOLD_MINUTES} minutes</b> — pay within that time or it is released for other clients. Full refund if the expert can&apos;t take it.</p>
             {b.pricing?.discount > 0 && <p className="mt-1 text-sm font-semibold text-brand-700">🎉 First-booking discount applied: {b.pricing.discountPercent}% off (−{inr(b.pricing.discount)})</p>}
           </div>
           <div className="flex gap-2">

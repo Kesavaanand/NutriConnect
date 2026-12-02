@@ -31,5 +31,7 @@ services:
         value: NutriConnect
       - key: APP_URL
         sync: false
+      - key: SUPPORT_EMAIL
+        sync: false
       - key: HEARING_DELAY_DAYS
         value: "5"
