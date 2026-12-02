@@ -1,6 +1,7 @@
 import { handler, json, readBody, requireUser, HttpError } from '@/lib/api';
 import { getBookingFor } from '@/lib/bookings';
 import { refundBooking } from '@/lib/payments';
+import { sendSessionNotices } from '@/lib/notices';
 
 const TRANSITIONS = {
   provider: {
@@ -29,5 +30,6 @@ export const PATCH = handler(async (req, { params }) => {
   if (reason) booking.providerNote = reason.trim();
   if (rule.refund) await refundBooking(booking);
   await booking.save();
+  if (action === 'accept') await sendSessionNotices(booking); // emails to both sides with date & start window
   return json({ booking });
 });

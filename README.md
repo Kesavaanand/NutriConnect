@@ -131,3 +131,16 @@ Side exits: `rejected` (by expert, refunded) · `cancelled` (by client, or by ad
 - Real-time chat (Socket.IO / Pusher) and video calls (Jitsi / Daily)
 - Email/SMS alerts to admin on high-severity reports (Resend, Twilio)
 - File uploads for certificates (Cloudinary / S3) instead of links
+
+## Session timing (who starts, and when)
+
+- **Only the dietician can start a session**, and only inside its start window:
+  - Free 10-minute trial booked at 8:00 AM → must be started between **8:00 and 8:10 AM**.
+  - 1-hour session booked at 8:00 AM → must be started between **8:00 and 9:00 AM**.
+- The timer counts from the moment the dietician presses **Start** (start at 8:20 → chat runs until 9:20).
+- When a booking is accepted, the dietician gets an email ("you are required to start the session on … between …"), and the client gets a confirmation.
+- On the site the dietician sees a top-bar reminder (from 60 minutes before, red when it is time) and a **Today's sessions** card on the dashboard.
+- Not started in time → the booking becomes **Missed**, the client is refunded automatically and a high-severity report goes to the admin (it counts toward the 5-report suspension rule).
+- A dietician cannot run two live sessions at the same time.
+- Clients can book **today** too; times that have already started are greyed out.
+- Settings: `TZ_OFFSET_MINUTES` (330 = India) and `SESSION_TIME_CHECK` (keep `on`; `off` is for automated tests only).

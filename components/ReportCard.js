@@ -7,6 +7,7 @@ export const REPORT_LABELS = {
   low_rating: 'Low rating',
   flagged_message: 'Disrespectful chat message',
   client_complaint: 'Client complaint',
+  missed_session: 'Missed session (did not start on time)',
 };
 
 export default function ReportCard({ r, children }) {

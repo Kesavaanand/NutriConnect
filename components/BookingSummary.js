@@ -47,8 +47,8 @@ export default function BookingSummary({ booking, counterpart }) {
       )}
 
       <div className="mt-6 grid gap-3 text-sm sm:grid-cols-2">
-        <Row icon={CalendarDays} label="Date" value={fmtDate(booking.date)} />
-        <Row icon={Clock} label="Time" value={fmtTime(booking.timeSlot)} />
+        <Row icon={CalendarDays} label="Date" value={booking.window?.dateLabel || fmtDate(booking.date)} />
+        <Row icon={Clock} label="Session starts (window)" value={booking.window?.label || fmtTime(booking.timeSlot)} />
         <Row icon={Timer} label="Live sessions" value={`${s.used || 0} of ${s.total || 1} used · ${s.minutes || 60} min each`} />
         <Row icon={Wallet} label="Payment" value={payText} />
         <Row icon={Target} label="Goal" value={booking.goal || '—'} />

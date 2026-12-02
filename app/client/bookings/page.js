@@ -8,7 +8,7 @@ import { PageHeader, StatusBadge, Spinner, Empty, Alert, Avatar } from '@/compon
 const TABS = [
   ['upcoming', 'Upcoming', (b) => ['pending_payment', 'requested', 'accepted'].includes(b.status)],
   ['past', 'Completed', (b) => b.status === 'completed'],
-  ['closed', 'Cancelled / declined', (b) => ['cancelled', 'rejected'].includes(b.status)],
+  ['closed', 'Cancelled / declined / missed', (b) => ['cancelled', 'rejected', 'missed'].includes(b.status)],
   ['all', 'All', () => true],
 ];
 

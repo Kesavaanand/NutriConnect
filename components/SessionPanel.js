@@ -5,6 +5,13 @@ import { api } from '@/lib/client';
 import { Alert } from './ui';
 
 const pad = (n) => String(n).padStart(2, '0');
+/** "2 h 05 min" / "12:30" style countdown */
+export const formatUntil = (ms) => {
+  const m = Math.max(0, Math.ceil(ms / 60000));
+  if (m >= 60 * 24) return `${Math.floor(m / 1440)} day${m >= 2880 ? 's' : ''} ${Math.floor((m % 1440) / 60)} h`;
+  if (m >= 60) return `${Math.floor(m / 60)} h ${pad(m % 60)} min`;
+  return formatLeft(ms);
+};
 export const formatLeft = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
   return `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
@@ -20,6 +27,10 @@ export default function SessionPanel({ booking, serverNow, role, onChange }) {
 
   const end = s.activeEnd ? new Date(s.activeEnd).getTime() : 0;
   const active = booking.status === 'accepted' && end > now;
+  // The booked start window (e.g. 8:00–8:10 AM for a trial, 8:00–9:00 AM for 1 hour)
+  const winStart = booking.window ? new Date(booking.window.start).getTime() : 0;
+  const winEnd = booking.window ? new Date(booking.window.end).getTime() : 0;
+  const when = booking.window ? `${booking.window.dateLabel}, ${booking.window.label}` : '';
 
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now() + offset), 1000);
@@ -30,10 +41,14 @@ export default function SessionPanel({ booking, serverNow, role, onChange }) {
   useEffect(() => {
     if (end && end <= now && end > now - 1500) onChange?.();
   }, [now, end, onChange]);
+  // When the start window opens or closes, refresh (a window that closes unused becomes "missed")
+  useEffect(() => {
+    if ((winStart && winStart <= now && winStart > now - 1500) || (winEnd && winEnd <= now && winEnd > now - 1500)) onChange?.();
+  }, [now, winStart, winEnd, onChange]);
 
   async function start() {
     const mins = s.minutes || 60;
-    if (!confirm(`Start a ${mins}-minute live session now? The timer cannot be paused.`)) return;
+    if (!confirm(`Start the ${mins}-minute live session now? The timer runs from now and cannot be paused.`)) return;
     setBusy(true);
     setError('');
     try {
@@ -108,15 +123,51 @@ export default function SessionPanel({ booking, serverNow, role, onChange }) {
       </div>
     );
   } else if (booking.status === 'accepted' && remaining > 0) {
-    body = (
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <p className="font-semibold">{s.used ? 'Ready for your next session' : 'Ready to start'}</p>
-          <p className="text-sm text-slate-600">{remaining} session{remaining > 1 ? 's' : ''} of {s.minutes} minutes left. Chat opens only while a session is running.</p>
+    const enforced = booking.window?.enforced !== false;
+    const open = !enforced || (winStart && now >= winStart && now < winEnd);
+    const before = enforced && winStart && now < winStart;
+    if (role === 'provider') {
+      body = (
+        <div className="space-y-3">
+          {open ? (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-900">
+              <p className="text-base font-semibold">Start the session now</p>
+              <p>Start window: <b>{when}</b> — closes in <b className="tabular-nums">{formatLeft(winEnd - now)}</b>. If it closes without starting, the session is marked as missed, the client is refunded and the admin is notified.</p>
+            </div>
+          ) : before ? (
+            <div className="rounded-xl bg-amber-50 p-4 text-sm text-amber-900">
+              <p className="font-semibold">You must start this session on {when}</p>
+              <p>The Start button unlocks in <b className="tabular-nums">{formatUntil(winStart - now)}</b>. Only you can start it; the {s.minutes}-minute timer runs from the moment you press Start.</p>
+            </div>
+          ) : (
+            <p className="text-sm text-slate-600">The start window has passed. Refreshing…</p>
+          )}
+          <button onClick={start} disabled={busy || !open} className="btn-primary">
+            <PlayCircle className="h-4 w-4" />{busy ? 'Starting…' : open ? `Start ${s.minutes}-min session` : `Start (available ${booking.window?.label?.split(' – ')[0] || 'at the booked time'})`}
+          </button>
         </div>
-        <button onClick={start} disabled={busy} className="btn-primary"><PlayCircle className="h-4 w-4" />{busy ? 'Starting…' : `Start ${s.minutes}-min session`}</button>
-      </div>
-    );
+      );
+    } else {
+      body = (
+        <div className="rounded-xl bg-brand-50 p-4 text-sm text-brand-900">
+          {open ? (
+            <>
+              <p className="flex items-center gap-2 font-semibold"><Hourglass className="h-4 w-4 animate-pulse" />Waiting for your expert to start the chat…</p>
+              <p className="mt-1">They must start it by <b>{booking.window?.label?.split(' – ')[1]}</b> ({formatLeft(winEnd - now)} left). Keep this page open; the chat opens by itself. If they don&apos;t start, you are refunded automatically.</p>
+            </>
+          ) : (
+            <>
+              <p className="font-semibold">Your session: {when}</p>
+              <p className="mt-1">Starts in <b className="tabular-nums">{formatUntil(winStart - now)}</b>. Your expert starts the live chat at this time — just open this page.</p>
+            </>
+          )}
+        </div>
+      );
+    }
+  } else if (booking.status === 'missed') {
+    body = <p className="text-sm text-red-700">{role === 'provider'
+      ? `You did not start this session in its window (${when}). The client was refunded and the admin was notified.`
+      : `Your expert did not start this session (${when}). Your payment has been refunded in full.`}</p>;
   } else if (booking.status === 'completed') {
     body = <p className="flex items-center gap-2 text-sm text-slate-600"><CheckCircle2 className="h-4 w-4 text-brand-600" />{s.endedEarlyBy ? 'Chat ended early by mutual agreement.' : `All ${s.total} session${s.total > 1 ? 's' : ''} completed.`}</p>;
   } else {

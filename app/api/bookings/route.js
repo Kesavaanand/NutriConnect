@@ -1,7 +1,8 @@
 import { handler, json, readBody, requireUser, HttpError } from '@/lib/api';
 import { Booking, Package, ProviderProfile, User } from '@/lib/models';
-import { DAY_NAMES, timeSlots, autoCompleteSessions, takenSlots, slotKeyFor } from '@/lib/bookings';
+import { DAY_NAMES, timeSlots, autoCompleteSessions, takenSlots, slotKeyFor, withWindow } from '@/lib/bookings';
 import { WORKING_HOURS_LABEL } from '@/lib/schedule';
+import { todayLocal, slotStart } from '@/lib/time';
 import { clientOffers, priceFor, validPrice, SESSION_PRICE, SESSION_MINUTES, TRIAL_MINUTES } from '@/lib/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -16,7 +17,7 @@ export const GET = handler(async () => {
     .populate('provider', 'name')
     .select('-dietPlan.meals')
     .lean();
-  return json({ bookings });
+  return json({ bookings: bookings.map(withWindow) });
 });
 
 export const POST = handler(async (req) => {
@@ -45,14 +46,15 @@ export const POST = handler(async (req) => {
 
   // Date & time checks against the expert's availability
   const profile = await ProviderProfile.findOne({ user: provider._id });
-  const day = new Date(`${date}T00:00:00`);
-  const tomorrow = new Date();
-  tomorrow.setHours(0, 0, 0, 0);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  if (isNaN(day) || day < tomorrow) throw new HttpError(400, 'Please choose a date from tomorrow onwards.');
+  // Today is allowed (clinic time, IST) as long as the chosen time hasn't started yet
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < todayLocal()) throw new HttpError(400, 'Please choose today or a later date.');
+  const dayName = DAY_NAMES[new Date(`${date}T00:00:00Z`).getUTCDay()];
   const avail = profile?.availability || {};
-  if (avail.days?.length && !avail.days.includes(DAY_NAMES[day.getDay()])) {
-    throw new HttpError(400, `${provider.name} is not available on ${DAY_NAMES[day.getDay()]}. Available: ${avail.days.join(', ')}.`);
+  if (avail.days?.length && !avail.days.includes(dayName)) {
+    throw new HttpError(400, `${provider.name} is not available on ${dayName}. Available: ${avail.days.join(', ')}.`);
+  }
+  if (timeSlots().includes(timeSlot) && slotStart(date, timeSlot) <= new Date()) {
+    throw new HttpError(400, 'That time has already started today. Please choose a later time.');
   }
   if (!timeSlots().includes(timeSlot)) {
     throw new HttpError(400, `Please pick one of the listed time slots (working hours: ${WORKING_HOURS_LABEL}).`);

@@ -4,12 +4,13 @@ import Link from 'next/link';
 import { Inbox, Users, IndianRupee, Star, HeartHandshake, Check, X, ChevronRight, CalendarX } from 'lucide-react';
 import { api, useLoad, inr, fmtDate, fmtTime } from '@/lib/client';
 import { PageHeader, StatCard, StatusBadge, Spinner, Alert, Empty, Modal, Avatar } from '@/components/ui';
+import TodaySessions from '@/components/TodaySessions';
 
 const TABS = [
   ['requested', 'New requests'],
   ['accepted', 'Upcoming'],
   ['completed', 'Completed'],
-  ['closed', 'Declined / cancelled'],
+  ['closed', 'Declined / cancelled / missed'],
 ];
 
 export default function ProviderDashboard() {
@@ -22,7 +23,7 @@ export default function ProviderDashboard() {
 
   const bookings = (data?.bookings || []).filter((b) => b.status !== 'pending_payment');
   const p = profile.data?.profile;
-  const filtered = bookings.filter((b) => (tab === 'closed' ? ['rejected', 'cancelled'].includes(b.status) : b.status === tab));
+  const filtered = bookings.filter((b) => (tab === 'closed' ? ['rejected', 'cancelled', 'missed'].includes(b.status) : b.status === tab));
   const earnings = bookings.filter((b) => ['accepted', 'completed'].includes(b.status)).reduce((s, b) => s + (b.payment?.amount || 0), 0);
   const count = (s) => bookings.filter((b) => b.status === s).length;
 
@@ -58,6 +59,7 @@ export default function ProviderDashboard() {
           You have <b>{profile.data.reportCount} of {profile.data.reportLimit}</b> user reports. At {profile.data.reportLimit} reports the admin can suspend your account, followed by a hearing.
         </Alert></div>
       )}
+      <TodaySessions bookings={data?.bookings} />
       <div className="mb-4"><Alert kind={msg?.kind}>{msg?.text}</Alert></div>
 
       <div className="card overflow-hidden">

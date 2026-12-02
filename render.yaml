@@ -33,5 +33,9 @@ services:
         sync: false
       - key: SUPPORT_EMAIL
         sync: false
+      - key: TZ_OFFSET_MINUTES
+        value: "330"
+      - key: SESSION_TIME_CHECK
+        value: "on"
       - key: HEARING_DELAY_DAYS
         value: "5"

@@ -13,7 +13,7 @@ function nextDates(days, count = 14) {
   const out = [];
   const d = new Date();
   d.setHours(0, 0, 0, 0);
-  for (let i = 1; out.length < count && i < 60; i++) {
+  for (let i = 0; out.length < count && i < 60; i++) { // starts with TODAY
     const n = new Date(d);
     n.setDate(d.getDate() + i);
     if (!days?.length || days.includes(DAY_NAMES[n.getDay()])) out.push(n);
@@ -36,10 +36,12 @@ export default function ProviderProfilePage() {
   const p = data?.provider;
   const dates = useMemo(() => nextDates(p?.availability?.days), [p]);
 
-  const [taken, setTaken] = useState({}); // { 'YYYY-MM-DD': ['08:00', ...] }
+  const [taken, setTaken] = useState({}); // { 'YYYY-MM-DD': ['08:00', ...] } booked by others
+  const [past, setPast] = useState({}); // times that have already started today
   const [slotsLoading, setSlotsLoading] = useState(false);
   const slots = data?.slots || [];
-  const isFull = (d) => (taken[d] || []).length >= slots.length && slots.length > 0;
+  const unavailable = (d) => new Set([...(taken[d] || []), ...(past[d] || [])]);
+  const isFull = (d) => slots.length > 0 && unavailable(d).size >= slots.length;
 
   // Load which times are already booked for the dates shown
   async function loadTaken() {
@@ -48,7 +50,8 @@ export default function ProviderProfilePage() {
     try {
       const d = await api(`/api/providers/${id}/slots?from=${iso(dates[0])}&to=${iso(dates[dates.length - 1])}`);
       setTaken(d.taken);
-      return d.taken;
+      setPast(d.past || {});
+      return { taken: d.taken, past: d.past || {} };
     } catch {
       return {};
     } finally {
@@ -61,7 +64,7 @@ export default function ProviderProfilePage() {
     setErr('');
     setPkg(k);
     const t = await loadTaken();
-    const firstFree = dates.find((d) => (t[iso(d)] || []).length < slots.length);
+    const firstFree = dates.find((d) => new Set([...((t.taken || {})[iso(d)] || []), ...((t.past || {})[iso(d)] || [])]).size < slots.length);
     setForm({ date: firstFree ? iso(firstFree) : '', timeSlot: '', goal: '', healthNotes: '' });
   }
 
@@ -209,7 +212,7 @@ export default function ProviderProfilePage() {
                     className={`flex w-16 shrink-0 flex-col items-center rounded-xl border-2 py-2 text-sm transition ${form.date === iso(d) ? 'border-brand-500 bg-brand-50 text-brand-700' : full ? 'border-slate-200 bg-slate-50 text-slate-400' : 'border-slate-200 hover:border-slate-300'}`}>
                     <span className="text-[11px] font-medium uppercase text-slate-500">{DAY_NAMES[d.getDay()]}</span>
                     <span className="text-lg font-bold">{d.getDate()}</span>
-                    <span className={`text-[11px] ${full ? 'font-semibold text-red-500' : 'text-slate-500'}`}>{full ? 'Full' : d.toLocaleString('en', { month: 'short' })}</span>
+                    <span className={`text-[11px] ${full ? 'font-semibold text-red-500' : 'text-slate-500'}`}>{full ? 'Full' : iso(d) === iso(new Date()) ? 'Today' : d.toLocaleString('en', { month: 'short' })}</span>
                   </button>
                 );
               })}
@@ -219,7 +222,9 @@ export default function ProviderProfilePage() {
             <label className="label">Choose a time</label>
             {form.date && isFull(form.date) ? (
               <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-                <b>{p.name} is fully booked on this date.</b> Please select another date.
+                {(past[form.date] || []).length >= slots.length
+                  ? <><b>No more times left today.</b> Please select another date.</>
+                  : <><b>{p.name} is fully booked on this date.</b> Please select another date.</>}
               </div>
             ) : !form.date ? (
               <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Please pick a date above.</p>
@@ -230,10 +235,11 @@ export default function ProviderProfilePage() {
                     <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
                       {group.map((s) => {
-                        const busyNow = (taken[form.date] || []).includes(s);
+                        const isPast = (past[form.date] || []).includes(s);
+                        const busyNow = isPast || (taken[form.date] || []).includes(s);
                         return (
                           <button type="button" key={s} disabled={busyNow} onClick={() => { setErr(''); setForm({ ...form, timeSlot: s }); }}
-                            title={busyNow ? 'Already booked by another client' : ''}
+                            title={isPast ? 'This time has already started' : busyNow ? 'Already booked by another client' : ''}
                             className={`rounded-xl border-2 py-2 text-sm font-medium transition ${busyNow ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300 line-through' : form.timeSlot === s ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 hover:border-slate-300'}`}>
                             {fmtTime(s)}
                           </button>
@@ -242,7 +248,7 @@ export default function ProviderProfilePage() {
                     </div>
                   </div>
                 ))}
-                <p className="text-xs text-slate-500">{BREAK_LABEL} · <span className="line-through">Crossed-out</span> times are already booked.{slotsLoading ? ' Updating…' : ''}</p>
+                <p className="text-xs text-slate-500">{BREAK_LABEL} · <span className="line-through">Crossed-out</span> times are booked or already started.{slotsLoading ? ' Updating…' : ''}</p>
               </div>
             )}
           </div>

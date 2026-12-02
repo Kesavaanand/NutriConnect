@@ -187,6 +187,22 @@ const a2 = await pastWith(rahul, arjun, { rating: 2, politeness: 2, comment: 'Un
 const k1 = await pastWith(anita, kabir, { rating: 1, politeness: 1, comment: 'Body shaming comments. Very insulting.' }, 30);
 const k2 = await pastWith(vikram, kabir, { rating: 2, politeness: 1, comment: 'Shouted at me in chat.' }, 25);
 
+// Rahul + Meera: a confirmed 1-hour session TODAY at the next working-hour slot (IST),
+// so the "start window" can be tried the same day (Meera can start it only inside that hour).
+const IST = 330 * 60 * 1000;
+const istNow = new Date(Date.now() + IST);
+const todayIST = istNow.toISOString().slice(0, 10);
+const nowHM = istNow.toISOString().slice(11, 16);
+const nextSlot = ['08:00', '09:00', '10:00', '11:00', '12:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'].find((t) => t > nowHM);
+const demoToday = nextSlot ? { date: todayIST, time: nextSlot } : { date: new Date(Date.now() + IST + DAY).toISOString().slice(0, 10), time: '08:00' };
+await booking({
+  client: rahul, provider: meera, type: 'session', status: 'accepted', date: demoToday.date, timeSlot: demoToday.time,
+  packageSnapshot: { title: '1-hour live consultation', price: 200, sessions: 1 },
+  pricing: { base: 200, discountPercent: 0, discount: 0, final: 200 },
+  session: { minutes: 60, total: 1, used: 0 },
+  payment: paid(200, ago(60 * MIN)), goal: 'Follow-up on weight loss',
+});
+
 // Neha is FULLY booked on one day (all 11 working-hour slots) → clients see "fully booked, select another date"
 const nehaFullDay = nextWeekday(4);
 for (const [i, t] of ['08:00', '09:00', '10:00', '11:00', '12:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'].entries()) {
@@ -254,7 +270,7 @@ console.log(`
   ADMIN    ${admin.email || adminEmail}  (password: whatever the admin set; first time = ADMIN_PASSWORD)
 
   CLIENTS
-   client@demo.com  Rahul   – accepted PCOS package with Meera: start the live chat, then Meera writes the prescription
+   client@demo.com  Rahul   – confirmed 1-hour session with Meera on ${demoToday.date} at ${demoToday.time} (IST): Meera can start it only in that hour
    priya@demo.com   Priya   – brand-new: free 10-min trial + 10% off first booking
    vikram@demo.com  Vikram  – trial ended without feedback → must give feedback first
    anita@demo.com   Anita   – paid request waiting for Arjun to accept

@@ -4,6 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Menu, X, Bell } from 'lucide-react';
 import AccountMenu, { ACCOUNT_MENU } from './AccountMenu';
+import SessionAlert from './SessionAlert';
 import Logo from './Logo';
 import { api, initials, clearToken, getToken } from '@/lib/client';
 import { AUDIENCE } from '@/lib/audience';
@@ -40,6 +41,13 @@ export default function Navbar() {
     document.title = tag ? `[${tag}] ${base}` : base;
   }, [user, pathname]);
 
+  // Dieticians: re-check every minute so the "start your session" alert appears on time
+  useEffect(() => {
+    if (user?.role !== 'provider') return;
+    const t = setInterval(() => api('/api/auth/me').then((d) => d.user && setUser(d.user)).catch(() => {}), 60000);
+    return () => clearInterval(t);
+  }, [user?.role]);
+
   const links = user === undefined ? [] : PUBLIC_LINKS.filter((l) => l.roles.includes(user ? user.role : 'guest'));
 
   const dashLabel = { client: 'My dashboard', provider: 'Expert dashboard', admin: 'Admin panel' };
@@ -65,6 +73,7 @@ export default function Navbar() {
                   <span className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">{user.openReports}</span>
                 </Link>
               )}
+              {user.role === 'provider' && user.sessionAlert && <SessionAlert alert={user.sessionAlert} />}
               <AccountMenu user={user} onLogout={logout} />
             </>
           ) : (

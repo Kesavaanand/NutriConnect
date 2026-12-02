@@ -2,6 +2,7 @@ import { handler, json, HttpError } from '@/lib/api';
 import { User } from '@/lib/models';
 import { takenSlots, timeSlots } from '@/lib/bookings';
 import { WORKING_HOURS_LABEL } from '@/lib/schedule';
+import { todayLocal, slotStart } from '@/lib/time';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,5 +14,9 @@ export const GET = handler(async (req, { params }) => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(to)) throw new HttpError(400, 'Give from and to dates as YYYY-MM-DD.');
   const provider = await User.exists({ _id: params.id, role: 'provider', status: 'approved' });
   if (!provider) throw new HttpError(404, 'This expert is not available.');
-  return json({ slots: timeSlots(), hours: WORKING_HOURS_LABEL, taken: await takenSlots(params.id, from, to) });
+  // Times that already started today can't be booked
+  const today = todayLocal();
+  const now = new Date();
+  const past = { [today]: timeSlots().filter((t) => slotStart(today, t) <= now) };
+  return json({ slots: timeSlots(), hours: WORKING_HOURS_LABEL, today, taken: await takenSlots(params.id, from, to), past });
 });
