@@ -1,6 +1,6 @@
 import { handler, json, HttpError } from '@/lib/api';
 import { User, ProviderProfile, Package, Booking } from '@/lib/models';
-import { timeSlots } from '@/lib/bookings';
+import { WORKING_MINUTES } from '@/lib/schedule';
 import { SESSION_PRICE, SESSION_MINUTES, TRIAL_MINUTES, FIRST_BOOKING_DISCOUNT, MIN_PRICE, MAX_PRICE, PRICE_RANGE } from '@/lib/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +31,6 @@ export const GET = handler(async (req, { params }) => {
     packages,
     reviews,
     pricing: { sessionPrice: SESSION_PRICE, sessionMinutes: SESSION_MINUTES, trialMinutes: TRIAL_MINUTES, discountPercent: FIRST_BOOKING_DISCOUNT, minPrice: MIN_PRICE, maxPrice: MAX_PRICE },
-    slots: timeSlots(profile?.availability?.startTime, profile?.availability?.endTime),
+    ranges: WORKING_MINUTES,
   });
 });

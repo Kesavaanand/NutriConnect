@@ -1,8 +1,9 @@
 import { handler, json, readBody, requireUser, HttpError } from '@/lib/api';
 import { Booking, Package, ProviderProfile, User } from '@/lib/models';
-import { DAY_NAMES, timeSlots, autoCompleteSessions, takenSlots, slotKeyFor, withWindow } from '@/lib/bookings';
-import { WORKING_HOURS_LABEL } from '@/lib/schedule';
-import { todayLocal, bookingCutoff, LATE_BOOKING_MINUTES, fmt12 } from '@/lib/time';
+import { DAY_NAMES, autoCompleteSessions, busyIntervals, dayAvailability, reserveTime, releaseTime, slotKeyFor, withWindow } from '@/lib/bookings';
+import mongoose from 'mongoose';
+import { WORKING_HOURS_LABEL, START_STEP_MINUTES, lengthFor, toMin, fmtMin, fmtRange, overlaps, insideWorkingHours } from '@/lib/schedule';
+import { todayLocal, bookingCutoff, LATE_BOOKING_MINUTES, earliestStartToday } from '@/lib/time';
 import { clientOffers, priceFor, validPrice, SESSION_PRICE, SESSION_MINUTES, TRIAL_MINUTES } from '@/lib/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -53,24 +54,37 @@ export const POST = handler(async (req) => {
   if (avail.days?.length && !avail.days.includes(dayName)) {
     throw new HttpError(400, `${provider.name} is not available on ${dayName}. Available: ${avail.days.join(', ')}.`);
   }
-  // A 1-hour slot can be booked until 20 minutes after it starts (7:00 PM → until 7:20 PM); a trial only before it starts
-  if (timeSlots().includes(timeSlot) && bookingCutoff(date, timeSlot, type) <= new Date()) {
+  // The client chooses their own start time (5-minute steps, e.g. 08:30) → 8:30–9:30 (trial: 8:30–8:40)
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(timeSlot))) throw new HttpError(400, 'Please choose a start time.');
+  const start = toMin(timeSlot);
+  const len = lengthFor(type);
+  const what = type === 'trial' ? 'The 10-minute trial' : 'The 1-hour session';
+  if (start % START_STEP_MINUTES) throw new HttpError(400, `Please choose a start time in ${START_STEP_MINUTES}-minute steps (e.g. 8:30 or 8:35).`);
+  if (!insideWorkingHours(start, len)) {
+    throw new HttpError(400, `${what} must fit inside working hours (${WORKING_HOURS_LABEL}). Starting at ${fmtMin(start)} it would end at ${fmtMin(start + len)}.`);
+  }
+  // A 1-hour session can be booked until 20 minutes after its start (7:00 PM → until 7:20 PM); a trial only before it starts
+  if (bookingCutoff(date, timeSlot, type) <= new Date()) {
     throw new HttpError(400, type === 'trial'
       ? 'That time has already started. Free trials must be booked before their start time — please choose a later time.'
-      : `The ${fmt12(timeSlot)} slot could only be booked until ${LATE_BOOKING_MINUTES} minutes after it started. Please book the next time slot.`);
-  }
-  if (!timeSlots().includes(timeSlot)) {
-    throw new HttpError(400, `Please pick one of the listed time slots (working hours: ${WORKING_HOURS_LABEL}).`);
+      : `A ${fmtMin(start)} start could only be booked until ${LATE_BOOKING_MINUTES} minutes after it. Please choose a later start time.`);
   }
 
-  // Is the expert free? Whole day full → ask for another date; this time taken → ask for another time
-  const taken = (await takenSlots(provider._id, date, date))[date] || [];
-  if (taken.length >= timeSlots().length) {
+  // Is the expert free for the whole session? Whole day full → another date; overlap → another time
+  const busy = (await busyIntervals({ provider: provider._id }, date, date))[date] || [];
+  const day = dayAvailability(busy, type, date === todayLocal() ? earliestStartToday(type) : 0);
+  if (day.full) {
     throw Object.assign(new HttpError(409, `${provider.name} is fully booked on this date. Please select another date.`), { code: 'DAY_FULL' });
   }
-  if (taken.includes(timeSlot)) {
-    throw Object.assign(new HttpError(409, `${provider.name} is busy with another appointment at this time. Please choose another time slot.`), { code: 'SLOT_TAKEN' });
+  const clash = busy.find((b) => overlaps([start, start + len], b));
+  if (clash) {
+    const freeText = day.free.filter(([s, e]) => e - s >= len).map(fmtRange).join(', ');
+    throw Object.assign(new HttpError(409, `${provider.name} is busy ${fmtRange(clash)}, so ${fmtRange([start, start + len])} is not possible. Free on this day: ${freeText}.`), { code: 'SLOT_TAKEN' });
   }
+  // The client can't be in two sessions at once either
+  const mine = (await busyIntervals({ client: user._id }, date, date))[date] || [];
+  const myClash = mine.find((b) => overlaps([start, start + len], b));
+  if (myClash) throw new HttpError(409, `You already have another session ${fmtRange(myClash)} on this day. Please choose a different time.`);
 
   const spec = {
     trial: { title: 'Free 10-minute trial chat', base: 0, minutes: TRIAL_MINUTES, total: 1 },
@@ -80,11 +94,16 @@ export const POST = handler(async (req) => {
   const pricing = priceFor(spec.base, offers.firstDiscount);
   const free = pricing.final === 0;
 
-  // The unique slotKey makes this race-safe: if two clients press "Book" at the same moment,
-  // only the first save succeeds and the second one gets the "busy" message below.
+  // Race-safe: reserve the 5-minute blocks first. If two clients press "Book" for overlapping
+  // times at the same moment, only the first reservation succeeds; the other gets the "busy" message.
+  const bookingId = new mongoose.Types.ObjectId();
+  if (!(await reserveTime(provider._id, date, start, len, bookingId))) {
+    throw new HttpError(409, `${provider.name} is busy at this time — another client booked it just before you. Please choose another time.`);
+  }
   let booking;
   try {
   booking = await Booking.create({
+    _id: bookingId,
     slotKey: slotKeyFor(provider._id, date, timeSlot),
     client: user._id,
     provider: provider._id,
@@ -103,10 +122,11 @@ export const POST = handler(async (req) => {
       : { status: 'unpaid', amount: pricing.final },
   });
   } catch (err) {
+    await releaseTime(bookingId);
     if (err?.code === 11000) {
       throw new HttpError(409, `${provider.name} is busy with another appointment at this time — another client booked it just before you. Please choose another time slot.`);
     }
     throw err;
   }
-  return json({ booking }, 201);
+  return json({ booking: withWindow(booking.toObject()) }, 201);
 });

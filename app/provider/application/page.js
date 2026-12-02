@@ -180,7 +180,7 @@ export default function ApplicationPage() {
           </div>
           <div className="sm:col-span-2 rounded-xl bg-brand-50 p-4 text-sm text-brand-900">
             <p className="font-semibold">Working hours (same for every expert): {WORKING_HOURS_LABEL}</p>
-            <p className="mt-1">11 one-hour appointment slots a day, with a {BREAK_LABEL}. Clients can only book free slots, so appointments never clash.</p>
+            <p className="mt-1">11 working hours a day, with a {BREAK_LABEL}. Clients see when you are free and choose their own start time (e.g. 8:30 → 8:30–9:30 AM), so appointments never clash.</p>
           </div>
         </Section>
 

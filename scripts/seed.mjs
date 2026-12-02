@@ -168,7 +168,7 @@ const vikramTrial = await booking({
 });
 // Anita: paid session with Arjun, waiting for him to accept → test Accept / Decline
 await booking({
-  client: anita, provider: arjun, type: 'session', status: 'requested', date: nextWeekday(3), timeSlot: '16:00',
+  client: anita, provider: arjun, type: 'session', status: 'requested', date: nextWeekday(3), timeSlot: '16:30',
   packageSnapshot: { title: '1-hour live consultation', price: 200, sessions: 1 },
   pricing: { base: 200, discountPercent: 0, discount: 0, final: 200 },
   session: { minutes: 60, total: 1, used: 0 },
@@ -187,14 +187,19 @@ const a2 = await pastWith(rahul, arjun, { rating: 2, politeness: 2, comment: 'Un
 const k1 = await pastWith(anita, kabir, { rating: 1, politeness: 1, comment: 'Body shaming comments. Very insulting.' }, 30);
 const k2 = await pastWith(vikram, kabir, { rating: 2, politeness: 1, comment: 'Shouted at me in chat.' }, 25);
 
-// Rahul + Meera: a confirmed 1-hour session TODAY at the next working-hour slot (IST),
+// Rahul + Meera: a confirmed 1-hour session TODAY at the next half hour that fits in working hours (IST),
 // so the "start window" can be tried the same day (Meera can start it only inside that hour).
 const IST = 330 * 60 * 1000;
 const istNow = new Date(Date.now() + IST);
 const todayIST = istNow.toISOString().slice(0, 10);
 const nowHM = istNow.toISOString().slice(11, 16);
-const nextSlot = ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'].find((t) => t > nowHM);
-const demoToday = nextSlot ? { date: todayIST, time: nextSlot } : { date: new Date(Date.now() + IST + DAY).toISOString().slice(0, 10), time: '08:00' };
+const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const nowMin = Number(nowHM.slice(0, 2)) * 60 + Number(nowHM.slice(3));
+// working hours 8:00–13:00 and 14:00–20:00; the hour must fit completely
+const fits = (s) => (s >= 480 && s + 60 <= 780) || (s >= 840 && s + 60 <= 1200);
+let nextStart = null;
+for (let s = Math.ceil((nowMin + 1) / 30) * 30; s <= 1140; s += 30) if (fits(s)) { nextStart = s; break; }
+const demoToday = nextStart !== null ? { date: todayIST, time: hm(nextStart) } : { date: new Date(Date.now() + IST + DAY).toISOString().slice(0, 10), time: '08:30' };
 await booking({
   client: rahul, provider: meera, type: 'session', status: 'accepted', date: demoToday.date, timeSlot: demoToday.time,
   packageSnapshot: { title: '1-hour live consultation', price: 200, sessions: 1 },
@@ -203,9 +208,9 @@ await booking({
   payment: paid(200, ago(60 * MIN)), goal: 'Follow-up on weight loss',
 });
 
-// Neha is FULLY booked on one day (all 11 working-hour slots) → clients see "fully booked, select another date"
+// Neha is FULLY booked on one day (all 11 working hours) → clients see "fully booked, select another date"
 const nehaFullDay = nextWeekday(4);
-for (const [i, t] of ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00', '21:00'].entries()) {
+for (const [i, t] of ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'].entries()) {
   await booking({
     client: [rahul, vikram, anita][i % 3], provider: neha, type: 'session', status: 'requested', date: nehaFullDay, timeSlot: t,
     packageSnapshot: { title: '1-hour live consultation', price: 200, sessions: 1 },

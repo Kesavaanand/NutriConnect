@@ -4,7 +4,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Star, Briefcase, GraduationCap, Languages, CalendarDays, Clock, Check, HeartHandshake } from 'lucide-react';
 import { api, useLoad, inr, fmtDate, fmtTime } from '@/lib/client';
-import { MORNING_SLOTS, EVENING_SLOTS, WORKING_HOURS_LABEL, BREAK_LABEL } from '@/lib/schedule';
+import { WORKING_HOURS_LABEL, lengthFor, toMin, fmtRange } from '@/lib/schedule';
+import FreeTimePicker from '@/components/FreeTimePicker';
 import { Avatar, Spinner, Alert, Modal, Stars } from '@/components/ui';
 
 const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -36,22 +37,20 @@ export default function ProviderProfilePage() {
   const p = data?.provider;
   const dates = useMemo(() => nextDates(p?.availability?.days), [p]);
 
-  const [taken, setTaken] = useState({}); // { 'YYYY-MM-DD': ['08:00', ...] } booked by others
-  const [past, setPast] = useState({}); // times that have already started today
+  const [days, setDays] = useState({}); // { 'YYYY-MM-DD': { busy, free, starts, full } }
   const [slotsLoading, setSlotsLoading] = useState(false);
-  const slots = data?.slots || [];
-  const unavailable = (d) => new Set([...(taken[d] || []), ...(past[d] || [])].filter((t) => slots.includes(t)));
-  const isFull = (d) => slots.length > 0 && unavailable(d).size >= slots.length;
+  const isFull = (d) => !!days[d]?.full;
 
-  // Load which times are already booked for the dates shown
+  // Load the dietician's free time for the dates shown
   async function loadTaken(type = pkg?.type) {
     if (!dates.length) return {};
     setSlotsLoading(true);
     try {
       const d = await api(`/api/providers/${id}/slots?from=${iso(dates[0])}&to=${iso(dates[dates.length - 1])}&type=${type || 'session'}`);
-      setTaken(d.taken);
-      setPast(d.past || {});
-      return { taken: d.taken, past: d.past || {} };
+      setDays(d.days || {});
+      // If someone else just took the chosen time, clear it
+      setForm((f) => (f.timeSlot && f.date && !(d.days?.[f.date]?.starts || []).includes(toMin(f.timeSlot)) ? { ...f, timeSlot: '' } : f));
+      return d.days || {};
     } catch {
       return {};
     } finally {
@@ -63,8 +62,9 @@ export default function ProviderProfilePage() {
     if (me === null) return router.push(`/login?next=/dieticians/${id}`);
     setErr('');
     setPkg(k);
+    setForm({ date: '', timeSlot: '', goal: '', healthNotes: '' });
     const t = await loadTaken(k.type);
-    const firstFree = dates.find((d) => new Set([...((t.taken || {})[iso(d)] || []), ...((t.past || {})[iso(d)] || [])].filter((x) => slots.includes(x))).size < slots.length);
+    const firstFree = dates.find((d) => t[iso(d)] && !t[iso(d)].full);
     setForm({ date: firstFree ? iso(firstFree) : '', timeSlot: '', goal: '', healthNotes: '' });
   }
 
@@ -78,7 +78,7 @@ export default function ProviderProfilePage() {
 
   async function book(e) {
     e.preventDefault();
-    if (!form.timeSlot) return setErr('Please choose a time slot.');
+    if (!form.timeSlot) return setErr('Please choose your start time.');
     setBusy(true);
     setErr('');
     try {
@@ -219,37 +219,18 @@ export default function ProviderProfilePage() {
             </div>
           </div>
           <div>
-            <label className="label">Choose a time</label>
+            <label className="label">Choose your time</label>
             {form.date && isFull(form.date) ? (
               <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">
-                {(past[form.date] || []).length >= slots.length
-                  ? <><b>No more times left today.</b> Please select another date.</>
+                {form.date === iso(new Date())
+                  ? <><b>No free time left today.</b> Please select another date.</>
                   : <><b>{p.name} is fully booked on this date.</b> Please select another date.</>}
               </div>
             ) : !form.date ? (
-              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Please pick a date above.</p>
+              <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{slotsLoading ? 'Loading free times…' : 'Please pick a date above.'}</p>
             ) : (
-              <div className="space-y-3">
-                {[['Morning · 8 AM – 1 PM', MORNING_SLOTS], ['Afternoon & evening · 2 PM – 10 PM', EVENING_SLOTS]].map(([label, group]) => (
-                  <div key={label}>
-                    <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
-                    <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                      {group.map((s) => {
-                        const isPast = (past[form.date] || []).includes(s);
-                        const busyNow = isPast || (taken[form.date] || []).includes(s);
-                        return (
-                          <button type="button" key={s} disabled={busyNow} onClick={() => { setErr(''); setForm({ ...form, timeSlot: s }); }}
-                            title={isPast ? 'This time has already started' : busyNow ? 'Already booked by another client' : ''}
-                            className={`rounded-xl border-2 py-2 text-sm font-medium transition ${busyNow ? 'cursor-not-allowed border-slate-100 bg-slate-50 text-slate-300 line-through' : form.timeSlot === s ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-slate-200 hover:border-slate-300'}`}>
-                            {fmtTime(s)}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-                <p className="text-xs text-slate-500">{BREAK_LABEL} · <span className="line-through">Crossed-out</span> times are booked or closed{pkg?.type !== 'trial' ? ' (a slot stays open until 20 min after it starts)' : ''}.{slotsLoading ? ' Updating…' : ''}</p>
-              </div>
+              <FreeTimePicker day={days[form.date]} length={lengthFor(pkg?.type)} trial={pkg?.type === 'trial'} value={form.timeSlot}
+                onChange={(t) => { setErr(''); setForm({ ...form, timeSlot: t }); }} />
             )}
           </div>
           <div>
