@@ -24,7 +24,7 @@ export default function ProviderDashboard() {
   const bookings = (data?.bookings || []).filter((b) => b.status !== 'pending_payment');
   const p = profile.data?.profile;
   const filtered = bookings.filter((b) => (tab === 'closed' ? ['rejected', 'cancelled', 'missed'].includes(b.status) : b.status === tab));
-  const earnings = bookings.filter((b) => ['accepted', 'completed'].includes(b.status)).reduce((s, b) => s + (b.payment?.amount || 0), 0);
+  const earnings = (data?.earningsCarried || 0) + bookings.filter((b) => ['accepted', 'completed'].includes(b.status)).reduce((s, b) => s + (b.payment?.amount || 0), 0);
   const count = (s) => bookings.filter((b) => b.status === s).length;
 
   async function act(id, action, extra = {}) {

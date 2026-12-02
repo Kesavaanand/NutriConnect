@@ -1,5 +1,5 @@
 import { handler, json, readBody, requireUser, HttpError } from '@/lib/api';
-import { Booking, Package, ProviderProfile, User } from '@/lib/models';
+import { Booking, Package, ProviderProfile, User, EarningsCarry } from '@/lib/models';
 import { DAY_NAMES, autoCompleteSessions, busyIntervals, dayAvailability, reserveTime, releaseTime, slotKeyFor, withWindow } from '@/lib/bookings';
 import mongoose from 'mongoose';
 import { WORKING_HOURS_LABEL, START_STEP_MINUTES, lengthFor, toMin, fmtMin, fmtRange, overlaps, insideWorkingHours } from '@/lib/schedule';
@@ -18,7 +18,11 @@ export const GET = handler(async () => {
     .populate('provider', 'name')
     .select('-dietPlan.meals')
     .lean();
-  return json({ bookings: bookings.map(withWindow) });
+  // Earnings kept from meetings that were cleared (see scripts/reset-meetings.mjs)
+  const earningsCarried = user.role === 'provider'
+    ? (await EarningsCarry.find({ provider: user._id }).select('earnings').lean()).reduce((s, c) => s + (c.earnings || 0), 0)
+    : 0;
+  return json({ bookings: bookings.map(withWindow), earningsCarried });
 });
 
 export const POST = handler(async (req) => {

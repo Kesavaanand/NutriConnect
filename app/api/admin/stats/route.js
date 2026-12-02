@@ -1,5 +1,5 @@
 import { handler, json, requireUser } from '@/lib/api';
-import { Booking, Hearing, Report, User } from '@/lib/models';
+import { Booking, Hearing, Report, User, EarningsCarry } from '@/lib/models';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +24,7 @@ export const GET = handler(async () => {
     clients,
     providers: toMap(providerStatus),
     bookings: toMap(bookingStatus),
-    revenue: revenueAgg[0]?.total || 0,
+    revenue: (revenueAgg[0]?.total || 0) + (await EarningsCarry.find().select('revenue').lean()).reduce((s, c) => s + (c.revenue || 0), 0),
     openReports,
     recentReports,
     pendingProviders,
