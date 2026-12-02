@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { CheckCircle2, AlertCircle, Clock } from 'lucide-react';
+import { CheckCircle2, AlertCircle, Clock, Sparkles } from 'lucide-react';
 import { WORKING_MINUTES, BREAK_LABEL, WORKING_HOURS_LABEL, toHM, toMin, fmtMin, fmtRange, overlaps } from '@/lib/schedule';
 
 const LABELS = ['Morning', 'Afternoon & evening'];
@@ -38,7 +38,9 @@ export default function FreeTimePicker({ day, date, length, value, onChange, tri
   const sel = value ? toMin(value) : null;
   const [text, setText] = useState(value ? fmtMin(toMin(value)) : '');
   const [problem, setProblem] = useState('');
-  const usable = (day?.free || []).filter(([s, e]) => e - s >= length);
+  const extras = day?.extra || [];
+  const openExtras = length === 60 ? extras.filter((x) => !x.booked && x.open) : [];
+  const usable = [...(day?.free || []).filter(([s, e]) => e - s >= length), ...openExtras.map((x) => [x.start, x.end, 'extra'])];
 
   // When a time is chosen from the bar or a chip, show it in the box
   useEffect(() => {
@@ -55,6 +57,15 @@ export default function FreeTimePicker({ day, date, length, value, onChange, tri
   function whyNot(m) {
     const end = m + length;
     const what = trial ? 'The 10-minute trial' : 'The 1-hour session';
+    // Extra slots after working hours (opened by leftover gaps)
+    const ex = extras.find((x) => m >= x.start && m < x.end);
+    if (ex) {
+      if (trial) return 'Extra evening slots are for 1-hour sessions only.';
+      if (ex.booked) return `The extra slot ${fmtRange([ex.start, ex.end])} is already booked.`;
+      if (m !== ex.start) return `The extra slot starts exactly at ${fmtMin(ex.start)} — please type ${fmtMin(ex.start)}.`;
+      if (!ex.open) return 'That time has passed.';
+      return startSet.has(m) ? '' : 'This time is not available.';
+    }
     if (m < WORKING_MINUTES[0][0]) return `Bookings start from ${fmtMin(WORKING_MINUTES[0][0])}.`;
     if (!WORKING_MINUTES.some(([s, e]) => m >= s && end <= e)) {
       if (WORKING_MINUTES.some(([s, e]) => m >= s && m < e)) return `${what} would end at ${fmtMin(end)}, which is outside working hours (${WORKING_HOURS_LABEL}).`;
@@ -120,6 +131,19 @@ export default function FreeTimePicker({ day, date, length, value, onChange, tri
             </div>
           );
         })}
+        {extras.length > 0 && (
+          <div>
+            <p className="mb-1 flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-violet-700"><Sparkles className="h-3.5 w-3.5" />Extra slot{extras.length > 1 ? 's' : ''} · from {day?.wasted || 0} min of leftover gaps</p>
+            <div className="flex flex-wrap gap-2">
+              {extras.map((x) => (
+                <button type="button" key={x.start} disabled={x.booked || !x.open || length !== 60} onClick={() => pick(x.start)}
+                  className={`rounded-lg px-3 py-2 text-sm font-medium ${sel === x.start ? 'bg-brand-600 text-white' : x.booked ? 'bg-slate-300 text-slate-600' : !x.open || length !== 60 ? 'bg-slate-100 text-slate-400' : 'bg-violet-100 text-violet-800 hover:bg-violet-200'}`}>
+                  {fmtRange([x.start, x.end])}{x.booked ? ' · Booked' : length !== 60 ? ' · 1-hour only' : ''}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
         <div className="flex flex-wrap gap-3 text-[11px] text-slate-500">
           <span className="flex items-center gap-1"><span className="h-2.5 w-4 rounded bg-emerald-200" />Free</span>
           <span className="flex items-center gap-1"><span className="h-2.5 w-4 rounded bg-slate-300" />Booked / closed</span>
@@ -133,12 +157,12 @@ export default function FreeTimePicker({ day, date, length, value, onChange, tri
         <p className="mb-1.5 text-sm font-medium">Dietician is free</p>
         {usable.length ? (
           <div className="flex flex-wrap gap-2">
-            {usable.map(([s, e]) => {
+            {usable.map(([s, e, kind]) => {
               const first = starts.find((t) => t >= s && t + length <= e);
               return (
                 <button type="button" key={s} onClick={() => first !== undefined && pick(first)}
-                  className="rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-sm text-emerald-800 hover:bg-emerald-100">
-                  {fmtRange([s, e])}
+                  className={`rounded-full border px-3 py-1 text-sm ${kind === 'extra' ? 'border-violet-300 bg-violet-50 text-violet-800 hover:bg-violet-100' : 'border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'}`}>
+                  {fmtRange([s, e])}{kind === 'extra' ? ' · extra slot' : ''}
                 </button>
               );
             })}
@@ -166,6 +190,7 @@ export default function FreeTimePicker({ day, date, length, value, onChange, tri
           Type any time from 8:00 AM, e.g. <b>9:10</b>, <b>930</b> or <b>3:45 pm</b> (1–7 means PM). {trial ? 'The free trial lasts 10 minutes' : 'The session lasts 1 hour'} and
           must end by 1:00 PM or by 8:00 PM, at a time when the dietician is free.
           {!trial && ' On the same day, a start time stays bookable until 20 minutes after it.'}
+          {' '}When short unused gaps on a day add up to 1 hour, an extra 1-hour slot opens after 8:00 PM.
         </p>
       </div>
     </div>

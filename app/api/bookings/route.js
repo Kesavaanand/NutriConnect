@@ -2,7 +2,7 @@ import { handler, json, readBody, requireUser, HttpError } from '@/lib/api';
 import { Booking, Package, ProviderProfile, User, EarningsCarry } from '@/lib/models';
 import { DAY_NAMES, autoCompleteSessions, busyIntervals, dayAvailability, reserveTime, releaseTime, slotKeyFor, withWindow } from '@/lib/bookings';
 import mongoose from 'mongoose';
-import { WORKING_HOURS_LABEL, START_STEP_MINUTES, lengthFor, toMin, fmtMin, fmtRange, overlaps, insideWorkingHours } from '@/lib/schedule';
+import { WORKING_HOURS_LABEL, lengthFor, toMin, fmtMin, fmtRange, overlaps, insideWorkingHours, allowedStart, extraSlots } from '@/lib/schedule';
 import { todayLocal, bookingCutoff, LATE_BOOKING_MINUTES, earliestStartToday } from '@/lib/time';
 import { clientOffers, priceFor, validPrice, SESSION_PRICE, SESSION_MINUTES, TRIAL_MINUTES } from '@/lib/pricing';
 
@@ -63,8 +63,14 @@ export const POST = handler(async (req) => {
   const start = toMin(timeSlot);
   const len = lengthFor(type);
   const what = type === 'trial' ? 'The 10-minute trial' : 'The 1-hour session';
-  if (!insideWorkingHours(start, len)) {
-    throw new HttpError(400, `${what} must fit inside working hours (${WORKING_HOURS_LABEL}). Starting at ${fmtMin(start)} it would end at ${fmtMin(start + len)}.`);
+  // Busy times of the expert that day (also decides whether extra slots are open)
+  const busy = (await busyIntervals({ provider: provider._id }, date, date))[date] || [];
+  if (!allowedStart(start, len, busy)) {
+    const extras = extraSlots(busy);
+    const extraText = extras.length ? ` An extra slot is also open: ${extras.map(fmtRange).join(', ')} (1-hour sessions only, starting exactly on time).` : '';
+    throw new HttpError(400, insideWorkingHours(start, 1) || start < 480
+      ? `${what} must fit inside working hours (${WORKING_HOURS_LABEL}). Starting at ${fmtMin(start)} it would end at ${fmtMin(start + len)}.${extraText}`
+      : `${fmtMin(start)} is outside working hours (${WORKING_HOURS_LABEL}).${extraText}`);
   }
   // A 1-hour session can be booked until 20 minutes after its start (7:00 PM → until 7:20 PM); a trial only before it starts
   if (bookingCutoff(date, timeSlot, type) <= new Date()) {
@@ -74,14 +80,13 @@ export const POST = handler(async (req) => {
   }
 
   // Is the expert free for the whole session? Whole day full → another date; overlap → another time
-  const busy = (await busyIntervals({ provider: provider._id }, date, date))[date] || [];
   const day = dayAvailability(busy, type, date === todayLocal() ? earliestStartToday(type) : 0);
   if (day.full) {
     throw Object.assign(new HttpError(409, `${provider.name} is fully booked on this date. Please select another date.`), { code: 'DAY_FULL' });
   }
   const clash = busy.find((b) => overlaps([start, start + len], b));
   if (clash) {
-    const freeText = day.free.filter(([s, e]) => e - s >= len).map(fmtRange).join(', ');
+    const freeText = [...day.free.filter(([s, e]) => e - s >= len), ...(len === 60 ? day.extra.filter((x) => !x.booked && x.open).map((x) => [x.start, x.end]) : [])].map(fmtRange).join(', ') || 'none';
     throw Object.assign(new HttpError(409, `${provider.name} is busy ${fmtRange(clash)}, so ${fmtRange([start, start + len])} is not possible. Free on this day: ${freeText}.`), { code: 'SLOT_TAKEN' });
   }
   // The client can't be in two sessions at once either
