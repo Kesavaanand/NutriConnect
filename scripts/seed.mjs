@@ -193,7 +193,7 @@ const IST = 330 * 60 * 1000;
 const istNow = new Date(Date.now() + IST);
 const todayIST = istNow.toISOString().slice(0, 10);
 const nowHM = istNow.toISOString().slice(11, 16);
-const nextSlot = ['08:00', '09:00', '10:00', '11:00', '12:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'].find((t) => t > nowHM);
+const nextSlot = ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'].find((t) => t > nowHM);
 const demoToday = nextSlot ? { date: todayIST, time: nextSlot } : { date: new Date(Date.now() + IST + DAY).toISOString().slice(0, 10), time: '08:00' };
 await booking({
   client: rahul, provider: meera, type: 'session', status: 'accepted', date: demoToday.date, timeSlot: demoToday.time,
@@ -205,7 +205,7 @@ await booking({
 
 // Neha is FULLY booked on one day (all 11 working-hour slots) → clients see "fully booked, select another date"
 const nehaFullDay = nextWeekday(4);
-for (const [i, t] of ['08:00', '09:00', '10:00', '11:00', '12:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'].entries()) {
+for (const [i, t] of ['08:00', '09:00', '10:00', '11:00', '12:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00', '20:00'].entries()) {
   await booking({
     client: [rahul, vikram, anita][i % 3], provider: neha, type: 'session', status: 'requested', date: nehaFullDay, timeSlot: t,
     packageSnapshot: { title: '1-hour live consultation', price: 200, sessions: 1 },

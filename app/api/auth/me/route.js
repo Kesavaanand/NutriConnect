@@ -30,6 +30,8 @@ export const GET = handler(async () => {
   const user = await getCurrentUser();
   if (!user) return json({ user: null });
   const out = { ...publicUser(user), statusReason: user.statusReason };
+  // A pending change of email (code sent to the new address, not yet confirmed)
+  if (user.emailChange?.email && new Date(user.emailChange.expiresAt).getTime() > Date.now()) out.pendingEmail = user.emailChange.email;
   if (user.role === 'admin') {
     out.openReports = await Report.countDocuments({ status: 'open' });
     out.hearingsDue = await Hearing.countDocuments({ status: 'scheduled', scheduledAt: { $lte: new Date() } });

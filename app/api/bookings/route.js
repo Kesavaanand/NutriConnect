@@ -2,7 +2,7 @@ import { handler, json, readBody, requireUser, HttpError } from '@/lib/api';
 import { Booking, Package, ProviderProfile, User } from '@/lib/models';
 import { DAY_NAMES, timeSlots, autoCompleteSessions, takenSlots, slotKeyFor, withWindow } from '@/lib/bookings';
 import { WORKING_HOURS_LABEL } from '@/lib/schedule';
-import { todayLocal, slotStart } from '@/lib/time';
+import { todayLocal, bookingCutoff, LATE_BOOKING_MINUTES, fmt12 } from '@/lib/time';
 import { clientOffers, priceFor, validPrice, SESSION_PRICE, SESSION_MINUTES, TRIAL_MINUTES } from '@/lib/pricing';
 
 export const dynamic = 'force-dynamic';
@@ -53,8 +53,11 @@ export const POST = handler(async (req) => {
   if (avail.days?.length && !avail.days.includes(dayName)) {
     throw new HttpError(400, `${provider.name} is not available on ${dayName}. Available: ${avail.days.join(', ')}.`);
   }
-  if (timeSlots().includes(timeSlot) && slotStart(date, timeSlot) <= new Date()) {
-    throw new HttpError(400, 'That time has already started today. Please choose a later time.');
+  // A 1-hour slot can be booked until 20 minutes after it starts (7:00 PM → until 7:20 PM); a trial only before it starts
+  if (timeSlots().includes(timeSlot) && bookingCutoff(date, timeSlot, type) <= new Date()) {
+    throw new HttpError(400, type === 'trial'
+      ? 'That time has already started. Free trials must be booked before their start time — please choose a later time.'
+      : `The ${fmt12(timeSlot)} slot could only be booked until ${LATE_BOOKING_MINUTES} minutes after it started. Please book the next time slot.`);
   }
   if (!timeSlots().includes(timeSlot)) {
     throw new HttpError(400, `Please pick one of the listed time slots (working hours: ${WORKING_HOURS_LABEL}).`);

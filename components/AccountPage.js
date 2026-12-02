@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { UserCog, KeyRound, MailCheck, Mail } from 'lucide-react';
 import { api } from '@/lib/client';
 import { PageHeader, Spinner, Alert, StatusBadge } from './ui';
+import ChangeEmail from './ChangeEmail';
 
 /** Account page for clients and dieticians: edit details; password changes go through an email link. */
 export default function AccountPage({ role }) {
@@ -66,7 +67,7 @@ export default function AccountPage({ role }) {
           <div>
             <label className="label">Email</label>
             <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-600"><Mail className="h-4 w-4 shrink-0" /><span className="truncate">{user.email}</span></div>
-            <p className="hint">To change your email, contact Support.</p>
+            <p className="hint">Change it in the “Login email” box below.</p>
           </div>
         </div>
         {role === 'provider' && (
@@ -75,6 +76,8 @@ export default function AccountPage({ role }) {
         <Alert kind={msg?.kind}>{msg?.text}</Alert>
         <button className="btn-primary" disabled={saving}>{saving ? 'Saving…' : 'Save changes'}</button>
       </form>
+
+      <ChangeEmail user={user} onChanged={(u) => setUser({ ...user, ...u, pendingEmail: undefined })} />
 
       <div className="card space-y-4 p-6">
         <h2 className="flex items-center gap-2 font-semibold"><KeyRound className="h-5 w-5 text-brand-600" /> Password</h2>

@@ -44,11 +44,11 @@ export default function ProviderProfilePage() {
   const isFull = (d) => slots.length > 0 && unavailable(d).size >= slots.length;
 
   // Load which times are already booked for the dates shown
-  async function loadTaken() {
+  async function loadTaken(type = pkg?.type) {
     if (!dates.length) return {};
     setSlotsLoading(true);
     try {
-      const d = await api(`/api/providers/${id}/slots?from=${iso(dates[0])}&to=${iso(dates[dates.length - 1])}`);
+      const d = await api(`/api/providers/${id}/slots?from=${iso(dates[0])}&to=${iso(dates[dates.length - 1])}&type=${type || 'session'}`);
       setTaken(d.taken);
       setPast(d.past || {});
       return { taken: d.taken, past: d.past || {} };
@@ -63,7 +63,7 @@ export default function ProviderProfilePage() {
     if (me === null) return router.push(`/login?next=/dieticians/${id}`);
     setErr('');
     setPkg(k);
-    const t = await loadTaken();
+    const t = await loadTaken(k.type);
     const firstFree = dates.find((d) => new Set([...((t.taken || {})[iso(d)] || []), ...((t.past || {})[iso(d)] || [])]).size < slots.length);
     setForm({ date: firstFree ? iso(firstFree) : '', timeSlot: '', goal: '', healthNotes: '' });
   }
@@ -71,7 +71,7 @@ export default function ProviderProfilePage() {
   // Keep the slot list fresh while the booking window is open (others may be booking too)
   useEffect(() => {
     if (!pkg) return;
-    const t = setInterval(loadTaken, 15000);
+    const t = setInterval(() => loadTaken(pkg.type), 15000);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pkg]);
@@ -230,7 +230,7 @@ export default function ProviderProfilePage() {
               <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Please pick a date above.</p>
             ) : (
               <div className="space-y-3">
-                {[['Morning · 8 AM – 1 PM', MORNING_SLOTS], ['Evening · 3 PM – 9 PM', EVENING_SLOTS]].map(([label, group]) => (
+                {[['Morning · 8 AM – 1 PM', MORNING_SLOTS], ['Afternoon & evening · 2 PM – 9 PM', EVENING_SLOTS]].map(([label, group]) => (
                   <div key={label}>
                     <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
@@ -248,7 +248,7 @@ export default function ProviderProfilePage() {
                     </div>
                   </div>
                 ))}
-                <p className="text-xs text-slate-500">{BREAK_LABEL} · <span className="line-through">Crossed-out</span> times are booked or already started.{slotsLoading ? ' Updating…' : ''}</p>
+                <p className="text-xs text-slate-500">{BREAK_LABEL} · <span className="line-through">Crossed-out</span> times are booked or closed{pkg?.type !== 'trial' ? ' (a slot stays open until 20 min after it starts)' : ''}.{slotsLoading ? ' Updating…' : ''}</p>
               </div>
             )}
           </div>
