@@ -21,7 +21,7 @@ const hash = bcrypt.hashSync('Demo@123', 10);
 const DAY = 24 * 60 * 60 * 1000;
 const MIN = 60 * 1000;
 const ago = (ms) => new Date(now.getTime() - ms);
-const isoDate = (d) => d.toISOString().slice(0, 10);
+const isoDate = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; // local calendar date
 function nextWeekday(offsetDays) {
   const d = new Date(now.getTime() + offsetDays * DAY);
   while ([0].includes(d.getDay())) d.setDate(d.getDate() + 1); // skip Sunday

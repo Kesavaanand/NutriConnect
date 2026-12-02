@@ -58,12 +58,11 @@ export const POST = handler(async (req) => {
   if (avail.days?.length && !avail.days.includes(dayName)) {
     throw new HttpError(400, `${provider.name} is not available on ${dayName}. Available: ${avail.days.join(', ')}.`);
   }
-  // The client chooses their own start time (5-minute steps, e.g. 08:30) → 8:30–9:30 (trial: 8:30–8:40)
+  // The client types their own start time (e.g. 09:10) → 9:10–10:10 (trial: 9:10–9:20)
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(timeSlot))) throw new HttpError(400, 'Please choose a start time.');
   const start = toMin(timeSlot);
   const len = lengthFor(type);
   const what = type === 'trial' ? 'The 10-minute trial' : 'The 1-hour session';
-  if (start % START_STEP_MINUTES) throw new HttpError(400, `Please choose a start time in ${START_STEP_MINUTES}-minute steps (e.g. 8:30 or 8:35).`);
   if (!insideWorkingHours(start, len)) {
     throw new HttpError(400, `${what} must fit inside working hours (${WORKING_HOURS_LABEL}). Starting at ${fmtMin(start)} it would end at ${fmtMin(start + len)}.`);
   }

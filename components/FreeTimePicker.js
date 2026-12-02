@@ -1,35 +1,93 @@
 'use client';
-import { CheckCircle2 } from 'lucide-react';
-import { WORKING_MINUTES, BREAK_LABEL, START_STEP_MINUTES, toHM, toMin, fmtMin, fmtRange } from '@/lib/schedule';
+import { useEffect, useState } from 'react';
+import { CheckCircle2, AlertCircle, Clock } from 'lucide-react';
+import { WORKING_MINUTES, BREAK_LABEL, WORKING_HOURS_LABEL, toHM, toMin, fmtMin, fmtRange, overlaps } from '@/lib/schedule';
 
 const LABELS = ['Morning', 'Afternoon & evening'];
 
 /**
- * Shows the dietician's day (free vs booked) and lets the client choose their own start time.
+ * Understands what the client types: "9:10", "910", "9.10", "9", "0930", "9:10 am", "3:30pm", "15:30".
+ * Without AM/PM the time is read inside working hours: 8–11 → AM, 12 → noon, 1–7 → PM.
+ * Returns minutes of the day, or null.
+ */
+export function parseTyped(text) {
+  const t = String(text || '').trim().toLowerCase().replace(/\s+/g, '');
+  const m = t.match(/^(\d{1,2})(?:[:.]?(\d{2}))?(am|pm|a|p)?$/);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  if (min > 59 || h > 23) return null;
+  const ap = m[3]?.[0];
+  if (ap) {
+    if (h < 1 || h > 12) return null;
+    if (ap === 'p' && h !== 12) h += 12;
+    if (ap === 'a' && h === 12) h = 0;
+  } else if (h >= 1 && h <= 7) {
+    h += 12; // 1–7 without AM/PM can only mean the afternoon/evening here
+  }
+  return h * 60 + min;
+}
+
+/**
+ * Shows the dietician's day (free vs booked) and lets the client TYPE their own start time.
  * day = { busy:[[s,e]], free:[[s,e]], starts:[minutes…] } from /api/providers/:id/slots
  */
-export default function FreeTimePicker({ day, length, value, onChange, trial }) {
+export default function FreeTimePicker({ day, date, length, value, onChange, trial }) {
   const starts = day?.starts || [];
   const startSet = new Set(starts);
   const sel = value ? toMin(value) : null;
-  const pick = (m) => onChange(toHM(m));
+  const [text, setText] = useState(value ? fmtMin(toMin(value)) : '');
+  const [problem, setProblem] = useState('');
   const usable = (day?.free || []).filter(([s, e]) => e - s >= length);
+
+  // When a time is chosen from the bar or a chip, show it in the box
+  useEffect(() => {
+    if (value && parseTyped(text) !== toMin(value)) { setText(fmtMin(toMin(value))); setProblem(''); }
+    if (!value && !text) setProblem('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  // A new date or booking type: start again
+  useEffect(() => { setText(''); setProblem(''); }, [date, length]);
+  // Free times refresh every few seconds: re-check what was typed (someone else may have just booked it)
+  useEffect(() => { if (text) typed(text); }, [day]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Why a start time can't be booked, in plain words ('' = it can) */
+  function whyNot(m) {
+    const end = m + length;
+    const what = trial ? 'The 10-minute trial' : 'The 1-hour session';
+    if (m < WORKING_MINUTES[0][0]) return `Bookings start from ${fmtMin(WORKING_MINUTES[0][0])}.`;
+    if (!WORKING_MINUTES.some(([s, e]) => m >= s && end <= e)) {
+      if (WORKING_MINUTES.some(([s, e]) => m >= s && m < e)) return `${what} would end at ${fmtMin(end)}, which is outside working hours (${WORKING_HOURS_LABEL}).`;
+      return `${fmtMin(m)} is outside working hours (${WORKING_HOURS_LABEL}; ${BREAK_LABEL}).`;
+    }
+    if (day?.earliest && m < day.earliest) return `That time has passed. The earliest start today is ${fmtMin(starts[0] ?? day.earliest)}.`;
+    const clash = (day?.busy || []).find((b) => overlaps([m, end], b));
+    if (clash) return `The dietician is booked ${fmtRange(clash)}, so ${fmtRange([m, end])} is not possible.`;
+    return startSet.has(m) ? '' : 'This time is not available.';
+  }
+
+  function typed(v) {
+    setText(v);
+    if (!v.trim()) { setProblem(''); return onChange(''); }
+    const m = parseTyped(v);
+    if (m === null) { setProblem('Type a time like 9:10, 930 or 3:30 PM.'); return onChange(''); }
+    const why = whyNot(m);
+    setProblem(why);
+    onChange(why ? '' : toHM(m));
+  }
+  const pick = (m) => { setText(fmtMin(m)); setProblem(''); onChange(toHM(m)); };
 
   // Click on the bar → nearest start time that works
   const clickBar = (e, [rs, re]) => {
     const r = e.currentTarget.getBoundingClientRect();
-    const m = rs + ((e.clientX - r.left) / r.width) * (re - rs);
+    const m = Math.round(rs + ((e.clientX - r.left) / r.width) * (re - rs));
     const best = starts.reduce((a, t) => (a === null || Math.abs(t - m) < Math.abs(a - m) ? t : a), null);
     if (best !== null) pick(best);
   };
 
-  const hours = [...new Set(starts.map((t) => Math.floor(t / 60)))];
-  const selHour = sel !== null ? Math.floor(sel / 60) : '';
-  const minutes = Array.from({ length: 60 / START_STEP_MINUTES }, (_, i) => i * START_STEP_MINUTES);
-
   return (
     <div className="space-y-4">
-      {/* The day at a glance */}
+      {/* The dietician's day at a glance */}
       <div className="space-y-3 rounded-xl border border-slate-200 p-3">
         {WORKING_MINUTES.map(([rs, re], i) => {
           const pct = (m) => `${((m - rs) / (re - rs)) * 100}%`;
@@ -70,7 +128,7 @@ export default function FreeTimePicker({ day, length, value, onChange, trial }) 
         </div>
       </div>
 
-      {/* Free times as text — click one to start there */}
+      {/* Free times as text */}
       <div>
         <p className="mb-1.5 text-sm font-medium">Dietician is free</p>
         {usable.length ? (
@@ -88,30 +146,25 @@ export default function FreeTimePicker({ day, length, value, onChange, trial }) 
         ) : <p className="text-sm text-slate-500">No free time left on this date.</p>}
       </div>
 
-      {/* The client's own start time */}
+      {/* The client TYPES their own start time */}
       <div>
-        <p className="mb-1.5 text-sm font-medium">Your start time</p>
+        <label className="mb-1.5 block text-sm font-medium" htmlFor="start-time">Type your start time</label>
         <div className="flex flex-wrap items-center gap-2">
-          <select className="input w-28" value={selHour} aria-label="Hour"
-            onChange={(e) => { const h = Number(e.target.value); const first = starts.find((t) => Math.floor(t / 60) === h); if (first !== undefined) pick(first); }}>
-            <option value="" disabled>Hour</option>
-            {hours.map((h) => <option key={h} value={h}>{((h + 11) % 12) + 1} {h >= 12 ? 'PM' : 'AM'}</option>)}
-          </select>
-          <span className="text-lg font-semibold text-slate-400">:</span>
-          <select className="input w-24" value={sel !== null ? sel % 60 : ''} disabled={selHour === ''} aria-label="Minutes"
-            onChange={(e) => pick(selHour * 60 + Number(e.target.value))}>
-            <option value="" disabled>Min</option>
-            {minutes.map((m) => <option key={m} value={m} disabled={!startSet.has(selHour * 60 + m)}>{String(m).padStart(2, '0')}</option>)}
-          </select>
-          {sel !== null && (
+          <div className="relative">
+            <Clock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input id="start-time" className={`input w-44 pl-9 text-base font-semibold ${problem ? 'border-red-300 focus:border-red-400 focus:ring-red-100' : ''}`}
+              value={text} onChange={(e) => typed(e.target.value)} placeholder="e.g. 9:10" autoComplete="off" inputMode="text" />
+          </div>
+          {sel !== null && !problem && (
             <span className="flex items-center gap-1.5 rounded-xl bg-brand-50 px-3 py-2 text-sm font-semibold text-brand-800">
-              <CheckCircle2 className="h-4 w-4" /> {fmtRange([sel, sel + length])}
+              <CheckCircle2 className="h-4 w-4" /> {fmtRange([sel, sel + length])} · dietician is free
             </span>
           )}
         </div>
+        {problem && <p className="mt-1.5 flex items-start gap-1.5 text-sm text-red-600"><AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />{problem}</p>}
         <p className="mt-1.5 text-xs text-slate-500">
-          {trial ? 'The free trial lasts 10 minutes' : 'The session lasts 1 hour'} and must end by 1:00 PM (before the break) or by 8:00 PM.
-          Only start times when the dietician is free for the whole {trial ? '10 minutes' : 'hour'} can be chosen.
+          Type any time from 8:00 AM, e.g. <b>9:10</b>, <b>930</b> or <b>3:45 pm</b> (1–7 means PM). {trial ? 'The free trial lasts 10 minutes' : 'The session lasts 1 hour'} and
+          must end by 1:00 PM or by 8:00 PM, at a time when the dietician is free.
           {!trial && ' On the same day, a start time stays bookable until 20 minutes after it.'}
         </p>
       </div>

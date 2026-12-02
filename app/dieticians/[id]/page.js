@@ -229,7 +229,7 @@ export default function ProviderProfilePage() {
             ) : !form.date ? (
               <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{slotsLoading ? 'Loading free times…' : 'Please pick a date above.'}</p>
             ) : (
-              <FreeTimePicker day={days[form.date]} length={lengthFor(pkg?.type)} trial={pkg?.type === 'trial'} value={form.timeSlot}
+              <FreeTimePicker day={days[form.date]} date={form.date} length={lengthFor(pkg?.type)} trial={pkg?.type === 'trial'} value={form.timeSlot}
                 onChange={(t) => { setErr(''); setForm({ ...form, timeSlot: t }); }} />
             )}
           </div>
