@@ -40,7 +40,7 @@ export default function ProviderProfilePage() {
   const [past, setPast] = useState({}); // times that have already started today
   const [slotsLoading, setSlotsLoading] = useState(false);
   const slots = data?.slots || [];
-  const unavailable = (d) => new Set([...(taken[d] || []), ...(past[d] || [])]);
+  const unavailable = (d) => new Set([...(taken[d] || []), ...(past[d] || [])].filter((t) => slots.includes(t)));
   const isFull = (d) => slots.length > 0 && unavailable(d).size >= slots.length;
 
   // Load which times are already booked for the dates shown
@@ -64,7 +64,7 @@ export default function ProviderProfilePage() {
     setErr('');
     setPkg(k);
     const t = await loadTaken(k.type);
-    const firstFree = dates.find((d) => new Set([...((t.taken || {})[iso(d)] || []), ...((t.past || {})[iso(d)] || [])]).size < slots.length);
+    const firstFree = dates.find((d) => new Set([...((t.taken || {})[iso(d)] || []), ...((t.past || {})[iso(d)] || [])].filter((x) => slots.includes(x))).size < slots.length);
     setForm({ date: firstFree ? iso(firstFree) : '', timeSlot: '', goal: '', healthNotes: '' });
   }
 
@@ -230,7 +230,7 @@ export default function ProviderProfilePage() {
               <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Please pick a date above.</p>
             ) : (
               <div className="space-y-3">
-                {[['Morning · 8 AM – 1 PM', MORNING_SLOTS], ['Afternoon & evening · 2 PM – 9 PM', EVENING_SLOTS]].map(([label, group]) => (
+                {[['Morning · 8 AM – 1 PM', MORNING_SLOTS], ['Afternoon & evening · 2 PM – 10 PM', EVENING_SLOTS]].map(([label, group]) => (
                   <div key={label}>
                     <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
                     <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
